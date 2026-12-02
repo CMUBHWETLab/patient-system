@@ -1,0 +1,159 @@
+<template>
+  <el-container class="layout">
+    <!-- 手機版：側欄改成抽屜 -->
+    <div v-if="isMobile && !collapsed" class="mask" @click="collapsed = true" />
+
+    <el-aside :width="asideWidth" class="aside" :class="{ mobile: isMobile, hidden: isMobile && collapsed }">
+      <div class="logo">
+        <el-icon :size="22"><FirstAidKit /></el-icon>
+        <span v-show="!collapsed || isMobile">患者管理系統</span>
+      </div>
+      <el-menu
+        :default-active="route.path"
+        :collapse="collapsed && !isMobile"
+        background-color="#304156"
+        text-color="#bfcbd9"
+        active-text-color="#409eff"
+        router
+        @select="isMobile && (collapsed = true)"
+      >
+        <el-menu-item index="/">
+          <el-icon><DataAnalysis /></el-icon><template #title>首頁</template>
+        </el-menu-item>
+        <el-sub-menu index="patients-group">
+          <template #title><el-icon><Document /></el-icon><span>患者管理</span></template>
+          <el-menu-item index="/today"><el-icon><Calendar /></el-icon><template #title>今日患者管理</template></el-menu-item>
+          <el-menu-item index="/patients"><el-icon><User /></el-icon><template #title>患者管理</template></el-menu-item>
+          <el-menu-item index="/subjects"><el-icon><Collection /></el-icon><template #title>受試者名單</template></el-menu-item>
+        </el-sub-menu>
+      </el-menu>
+    </el-aside>
+
+    <el-container class="main-wrap">
+      <el-header class="header">
+        <el-icon class="toggle" :size="20" @click="collapsed = !collapsed">
+          <Expand v-if="collapsed" /><Fold v-else />
+        </el-icon>
+        <el-breadcrumb separator="/">
+          <el-breadcrumb-item :to="{ path: '/' }">首頁</el-breadcrumb-item>
+          <el-breadcrumb-item v-if="route.name !== 'dashboard'">{{ route.meta.title }}</el-breadcrumb-item>
+        </el-breadcrumb>
+        <div class="spacer" />
+        <el-tag v-if="isDemo" type="warning" effect="plain" size="small">示範模式</el-tag>
+        <el-dropdown @command="onCommand">
+          <span class="user">
+            <el-avatar :size="30" :icon="UserFilled" />
+            <span class="email">{{ auth.user?.email }}</span>
+          </span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-if="isDemo" command="reset">清空所有資料</el-dropdown-item>
+              <el-dropdown-item command="logout">登出</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </el-header>
+
+      <el-main class="main">
+        <router-view />
+      </el-main>
+    </el-container>
+  </el-container>
+</template>
+
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
+import { UserFilled } from '@element-plus/icons-vue'
+import { auth, signOut } from '@/lib/auth'
+import { isDemo } from '@/lib/supabase'
+import { resetDemo } from '@/api/demo'
+import { runPurge } from '@/lib/purge'
+
+const route = useRoute()
+const router = useRouter()
+
+const isMobile = ref(false)
+const collapsed = ref(false)
+const asideWidth = computed(() => (isMobile.value ? '220px' : collapsed.value ? '64px' : '220px'))
+
+function onResize() {
+  const m = window.innerWidth < 768
+  if (m !== isMobile.value) collapsed.value = m
+  isMobile.value = m
+}
+// 每天 18:00 自動清除全部看診名單：登入後馬上檢查一次，之後每分鐘檢查
+let purgeTimer
+onMounted(() => {
+  onResize()
+  window.addEventListener('resize', onResize)
+  runPurge()
+  purgeTimer = setInterval(runPurge, 60 * 1000)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+  clearInterval(purgeTimer)
+})
+
+async function onCommand(cmd) {
+  if (cmd === 'logout') {
+    await signOut()
+    router.push('/login')
+  } else if (cmd === 'reset') {
+    try {
+      await ElMessageBox.confirm('這個瀏覽器裡的所有名單、患者、受試者資料和原始 PDF 都會被刪除，無法復原。確定嗎？', '清空所有資料', { type: 'warning' })
+    } catch { return }
+    await resetDemo()
+    location.reload()
+  }
+}
+</script>
+
+<style scoped>
+.layout { height: 100%; }
+.aside {
+  background: var(--sidebar-bg);
+  transition: width 0.2s;
+  overflow-x: hidden;
+}
+.aside.mobile {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  transition: transform 0.2s;
+}
+.aside.hidden { transform: translateX(-100%); }
+.mask { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 15; }
+.aside .el-menu { border-right: none; }
+.logo {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #fff;
+  font-weight: 600;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.main-wrap { min-width: 0; }
+.header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #fff;
+  border-bottom: 1px solid #e6e6e6;
+  height: 56px;
+}
+.toggle { cursor: pointer; }
+.spacer { flex: 1; }
+.user { display: flex; align-items: center; gap: 8px; cursor: pointer; outline: none; }
+.main { padding: 16px; }
+@media (max-width: 768px) {
+  .email { display: none; }
+  .main { padding: 12px 8px; }
+}
+</style>

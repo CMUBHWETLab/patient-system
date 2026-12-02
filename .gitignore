@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+.DS_Store
+*.log
+
+# 含真實患者 / 受試者個資的資料檔，不上傳
+*.pdf
+*.xlsx
+*.xls

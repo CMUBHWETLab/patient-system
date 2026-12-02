@@ -1,0 +1,36 @@
+:root {
+  --sidebar-bg: #304156;
+  --sidebar-active: #263445;
+  --page-bg: #f0f2f5;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #app {
+  margin: 0;
+  height: 100%;
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
+  background: var(--page-bg);
+  color: #303133;
+}
+
+.page-card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.toolbar .spacer { flex: 1; }
+
+.num { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 768px) {
+  .page-card { padding: 12px; }
+}

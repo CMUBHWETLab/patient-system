@@ -1,0 +1,146 @@
+import { supabase, isDemo } from '@/lib/supabase'
+import * as demo from './demo'
+
+async function run(query) {
+  const { data, error } = await query
+  if (error) throw new Error(error.message)
+  return data
+}
+
+const BUCKET = 'schedules'
+const WATCH_BUCKET = 'watch-files'
+
+/** 刪除已經沒有任何資料組使用的原始 Excel */
+async function removeUnusedWatchFiles(paths) {
+  const candidates = [...new Set(paths.filter(Boolean))]
+  if (!candidates.length) return
+  const still = await run(supabase.from('watch_datasets').select('storage_path').in('storage_path', candidates))
+  const unused = candidates.filter((p) => !still.some((s) => s.storage_path === p))
+  if (unused.length) await supabase.storage.from(WATCH_BUCKET).remove(unused)
+}
+const SESSION_CODE = { 上午: 'am', 下午: 'pm', 晚上: 'night' }
+/** Storage 路徑只用英數字：2026-11-19/am_121.pdf */
+export const schedulePath = (date, session, room) =>
+  `${date}/${SESSION_CODE[session] || 'x'}_${String(room || '').replace(/[^A-Za-z0-9_-]/g, '') || 'x'}.pdf`
+
+const remote = {
+  list: (table) => run(supabase.from(table).select('*').order('id', { ascending: false })),
+  create: (table, row) => run(supabase.from(table).insert(row).select().single()),
+  update: (table, id, row) => run(supabase.from(table).update(row).eq('id', id).select().single()),
+  remove: (table, id) => run(supabase.from(table).delete().eq('id', id)),
+
+  /** 刪除符合條件的全部資料；match 是 { 欄位: 值 }，空物件 = 整張表 */
+  removeWhere: (table, match = {}) => {
+    let q = supabase.from(table).delete().gt('id', 0) // Supabase 規定 delete 一定要有條件
+    for (const [k, v] of Object.entries(match)) q = q.eq(k, v)
+    return run(q)
+  },
+
+  /** 某一天的看診名單（所有時段） */
+  listVisits: (date) =>
+    run(supabase.from('visits').select('*').eq('visit_date', date).order('clinic_no', { ascending: true, nullsFirst: false })),
+
+  /** 某位患者的看診紀錄 */
+  listVisitsByChart: (chartNo) =>
+    run(supabase.from('visits').select('*').eq('chart_no', chartNo).order('visit_date', { ascending: false })),
+
+  /** 匯入 PDF 名單：取代同日同時段同診間的名單，並更新患者資料 */
+  importVisits: (date, session, meta, rows) =>
+    run(supabase.rpc('import_visits', { p_date: date, p_session: session, p_meta: meta, p_rows: rows })),
+
+  /** 儲存原始掛號名單 PDF（同日同時段同診間會覆蓋） */
+  async saveScheduleFile({ visit_date, session, room }, file) {
+    const storage_path = schedulePath(visit_date, session, room)
+    const { error } = await supabase.storage.from(BUCKET).upload(storage_path, file, { upsert: true, contentType: 'application/pdf' })
+    if (error) throw new Error(error.message)
+    return run(
+      supabase.from('schedule_files')
+        // created_at 也要更新：自動清除是依「上傳時間」判斷
+        .upsert({ visit_date, session, room: room || null, file_name: file.name, storage_path, created_at: new Date().toISOString() }, { onConflict: 'storage_path' })
+        .select().single()
+    )
+  },
+
+  /** 目前有名單的日期（由小到大） */
+  async listVisitDates() {
+    const rows = await run(supabase.from('visits').select('visit_date'))
+    return [...new Set(rows.map((r) => r.visit_date))].sort()
+  },
+
+  /** 自動清除：刪除在 iso 時間點之前上傳的名單與原始 PDF，回傳刪除筆數 */
+  async purgeBefore(iso) {
+    const files = await run(supabase.from('schedule_files').select('id, storage_path').lt('created_at', iso))
+    if (files.length) {
+      const { error } = await supabase.storage.from(BUCKET).remove(files.map((f) => f.storage_path))
+      if (error) throw new Error(error.message)
+      await run(supabase.from('schedule_files').delete().in('id', files.map((f) => f.id)))
+    }
+    const visits = await run(supabase.from('visits').delete().lt('created_at', iso).select('id'))
+    return visits.length + files.length
+  },
+
+  /** 某一天的原始 PDF 清單 */
+  listScheduleFiles: (date) =>
+    run(supabase.from('schedule_files').select('*').eq('visit_date', date).order('session').order('room')),
+
+  /** 下載原始 PDF，回傳 Blob */
+  async downloadScheduleFile(rec) {
+    const { data, error } = await supabase.storage.from(BUCKET).download(rec.storage_path)
+    if (error) throw new Error(error.message)
+    return data
+  },
+
+  /** 刪除某日某時段的原始 PDF（檔案與紀錄） */
+  async removeScheduleFiles(date, session) {
+    const recs = await run(supabase.from('schedule_files').select('id, storage_path').eq('visit_date', date).eq('session', session))
+    if (!recs.length) return
+    const { error } = await supabase.storage.from(BUCKET).remove(recs.map((r) => r.storage_path))
+    if (error) throw new Error(error.message)
+    await run(supabase.from('schedule_files').delete().in('id', recs.map((r) => r.id)))
+  },
+
+  // ---------- 腕動儀儀表板（多台電腦共用） ----------
+
+  /** 全部資料組：[{ name, file_name, uploaded_at, slot, rows, found, storage_path }] */
+  listWatchDatasets: () => run(supabase.from('watch_datasets').select('*').order('slot')),
+
+  /**
+   * 儲存同一個 Excel 解析出的資料組（同名會更新），並保存原始檔供下載。
+   * records: [{ name, slot, rows, found }]
+   */
+  async saveWatchDatasets(records, file) {
+    const storage_path = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.xlsx`
+    const { error } = await supabase.storage.from(WATCH_BUCKET).upload(storage_path, file, { upsert: true })
+    if (error) throw new Error(error.message)
+    const names = records.map((r) => r.name)
+    const old = await run(supabase.from('watch_datasets').select('storage_path').in('name', names))
+    const now = new Date().toISOString()
+    await run(supabase.from('watch_datasets').upsert(
+      records.map((r) => ({ name: r.name, slot: r.slot, rows: r.rows, found: r.found, file_name: file.name, uploaded_at: now, storage_path })),
+      { onConflict: 'name' }
+    ))
+    await removeUnusedWatchFiles(old.map((o) => o.storage_path))
+  },
+
+  async removeWatchDataset(name) {
+    const old = await run(supabase.from('watch_datasets').delete().eq('name', name).select('storage_path'))
+    await removeUnusedWatchFiles(old.map((o) => o.storage_path))
+  },
+
+  async clearWatchDatasets() {
+    const old = await run(supabase.from('watch_datasets').delete().gt('id', 0).select('storage_path'))
+    await removeUnusedWatchFiles(old.map((o) => o.storage_path))
+  },
+
+  async downloadWatchFile(rec) {
+    const { data, error } = await supabase.storage.from(WATCH_BUCKET).download(rec.storage_path)
+    if (error) throw new Error(error.message)
+    return data
+  },
+
+  /** 匯入受試者 Excel 的一個組別：取代該組名單，註記和備註依編號保留 */
+  importSubjects: (group, rows) => run(supabase.rpc('import_subjects', { p_group: group, p_rows: rows }))
+}
+
+/** 統一的資料存取介面：畫面只呼叫 api.xxx，不需要知道後端是 Supabase 還是示範資料 */
+export const api = isDemo ? demo : remote
