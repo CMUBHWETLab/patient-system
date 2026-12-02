@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { supabase, isDemo } from './supabase'
+import { authStorage } from './authStorage'
 
 const DEMO_KEY = 'lite-erp-demo-user'
 
@@ -11,7 +12,7 @@ export const auth = reactive({
 /** 啟動時還原登入狀態 */
 export async function initAuth() {
   if (isDemo) {
-    try { auth.user = JSON.parse(localStorage.getItem(DEMO_KEY)) } catch { auth.user = null }
+    try { auth.user = JSON.parse(authStorage.getItem(DEMO_KEY)) } catch { auth.user = null }
   } else {
     const { data } = await supabase.auth.getSession()
     auth.user = data.session?.user ?? null
@@ -23,7 +24,7 @@ export async function initAuth() {
 export async function signIn(email, password) {
   if (isDemo) {
     auth.user = { email }
-    try { localStorage.setItem(DEMO_KEY, JSON.stringify(auth.user)) } catch { /* ignore */ }
+    authStorage.setItem(DEMO_KEY, JSON.stringify(auth.user))
     return
   }
   const { data, error } = await supabase.auth.signInWithPassword({ email, password })
@@ -33,7 +34,7 @@ export async function signIn(email, password) {
 
 export async function signOut() {
   if (isDemo) {
-    try { localStorage.removeItem(DEMO_KEY) } catch { /* ignore */ }
+    authStorage.removeItem(DEMO_KEY)
   } else {
     await supabase.auth.signOut()
   }
