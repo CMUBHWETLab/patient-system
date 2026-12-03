@@ -40,10 +40,10 @@
         </el-breadcrumb>
         <div class="spacer" />
         <el-tag v-if="isDemo" type="warning" effect="plain" size="small">示範模式</el-tag>
-        <!-- 外部工具：PSQI 計算（另開新分頁） -->
-        <a :href="PSQI_URL" target="_blank" rel="noopener noreferrer" class="ext-link" title="開啟 PSQI 計算（新分頁）">
+        <!-- 外部工具：量表計算機（另開新分頁） -->
+        <a :href="PSQI_URL" target="_blank" rel="noopener noreferrer" class="ext-link" title="開啟量表計算機（新分頁）">
           <el-button type="primary" plain size="small" :icon="Link">
-            <span class="ext-text">PSQI 計算</span>
+            <span class="ext-text">量表計算</span>
           </el-button>
         </a>
         <el-dropdown @command="onCommand">
