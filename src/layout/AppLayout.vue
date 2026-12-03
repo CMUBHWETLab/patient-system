@@ -40,6 +40,12 @@
         </el-breadcrumb>
         <div class="spacer" />
         <el-tag v-if="isDemo" type="warning" effect="plain" size="small">示範模式</el-tag>
+        <!-- 外部工具：PSQI 計算（另開新分頁） -->
+        <a :href="PSQI_URL" target="_blank" rel="noopener noreferrer" class="ext-link" title="開啟 PSQI 計算（新分頁）">
+          <el-button type="primary" plain size="small" :icon="Link">
+            <span class="ext-text">PSQI 計算</span>
+          </el-button>
+        </a>
         <el-dropdown @command="onCommand">
           <span class="user">
             <el-avatar :size="30" :icon="UserFilled" />
@@ -65,7 +71,10 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
-import { UserFilled } from '@element-plus/icons-vue'
+import { Link, UserFilled } from '@element-plus/icons-vue'
+
+/** 右上角的外部工具連結 */
+const PSQI_URL = 'https://cmubh.github.io/PSQImath/'
 import { auth, signOut } from '@/lib/auth'
 import { isDemo } from '@/lib/supabase'
 import { resetDemo } from '@/api/demo'
@@ -152,8 +161,10 @@ async function onCommand(cmd) {
 .spacer { flex: 1; }
 .user { display: flex; align-items: center; gap: 8px; cursor: pointer; outline: none; }
 .main { padding: 16px; }
+.ext-link { text-decoration: none; display: inline-flex; }
 @media (max-width: 768px) {
   .email { display: none; }
   .main { padding: 12px 8px; }
+  .ext-text { display: none; } /* 手機只顯示圖示 */
 }
 </style>
