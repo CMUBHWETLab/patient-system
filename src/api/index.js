@@ -99,24 +99,25 @@ const remote = {
     await run(supabase.from('schedule_files').delete().in('id', recs.map((r) => r.id)))
   },
 
+  /** 患者藥物：依受試者編號新增或更新（records 已由畫面合併好舊資料） */
+  upsertMeds: (records) =>
+    run(supabase.from('patient_meds').upsert(records.map((r) => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: 'subject_code' })),
+
   // ---------- 腕動儀儀表板（多台電腦共用） ----------
 
   /** 全部資料組：[{ name, file_name, uploaded_at, slot, rows, found, storage_path }] */
   listWatchDatasets: () => run(supabase.from('watch_datasets').select('*').order('slot')),
 
   /**
-   * 儲存同一個 Excel 解析出的資料組（同名會更新），並保存原始檔供下載。
-   * records: [{ name, slot, rows, found }]
+   * 儲存 Excel 解析出的資料組（同名會更新）。不保存原始檔（原始 Excel 含姓名）；
+   * 舊版存過的原始檔會一併刪除。records: [{ name, slot, rows, found }]
    */
-  async saveWatchDatasets(records, file) {
-    const storage_path = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}.xlsx`
-    const { error } = await supabase.storage.from(WATCH_BUCKET).upload(storage_path, file, { upsert: true })
-    if (error) throw new Error(error.message)
+  async saveWatchDatasets(records) {
     const names = records.map((r) => r.name)
     const old = await run(supabase.from('watch_datasets').select('storage_path').in('name', names))
     const now = new Date().toISOString()
     await run(supabase.from('watch_datasets').upsert(
-      records.map((r) => ({ name: r.name, slot: r.slot, rows: r.rows, found: r.found, file_name: file.name, uploaded_at: now, storage_path })),
+      records.map((r) => ({ name: r.name, slot: r.slot, rows: r.rows, found: r.found, file_name: null, uploaded_at: now, storage_path: null })),
       { onConflict: 'name' }
     ))
     await removeUnusedWatchFiles(old.map((o) => o.storage_path))
@@ -130,12 +131,6 @@ const remote = {
   async clearWatchDatasets() {
     const old = await run(supabase.from('watch_datasets').delete().gt('id', 0).select('storage_path'))
     await removeUnusedWatchFiles(old.map((o) => o.storage_path))
-  },
-
-  async downloadWatchFile(rec) {
-    const { data, error } = await supabase.storage.from(WATCH_BUCKET).download(rec.storage_path)
-    if (error) throw new Error(error.message)
-    return data
   },
 
   /** 匯入受試者 Excel 的一個組別：取代該組名單，註記和備註依編號保留 */

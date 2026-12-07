@@ -10,16 +10,7 @@
         <el-upload :auto-upload="false" :show-file-list="false" accept=".xlsx,.xls" multiple :on-change="onPickFile">
           <el-button type="success" :icon="Upload" :loading="parsing">上傳 Excel</el-button>
         </el-upload>
-        <el-dropdown v-if="datasets.length" trigger="click" @command="downloadSource">
-          <el-button :icon="Download" :loading="downloadingFile">下載原始 Excel<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item v-for="f in sourceFiles" :key="f.storage_path || f.name" :command="f" :disabled="!f.storage_path">
-                {{ f.names.join('、') }}｜{{ f.storage_path ? f.file_name : '沒有保存原始檔（請重新上傳一次）' }}<span class="muted">　{{ fmtTime(f.uploaded_at) }}</span>
-              </el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        <el-button v-if="datasets.length" :icon="Download" :loading="downloadingTable" @click="downloadCurrentTable">下載當前表格</el-button>
         <el-button v-if="datasets.length" type="danger" plain :icon="Delete" @click="clearAll">清除資料</el-button>
       </div>
     </div>
@@ -198,9 +189,13 @@
             <el-radio-button value="month">月</el-radio-button>
           </el-radio-group>
           <div class="spacer" />
+          <el-input v-model="dpiText" size="small" class="dpi-input" :placeholder="String(EXPORT_DPI)" clearable title="下載 PNG 的解析度；不填＝ 500 dpi">
+            <template #prepend>解析度</template>
+            <template #append>dpi</template>
+          </el-input>
           <el-dropdown trigger="click" max-height="420px" @command="download">
             <el-button size="small" type="primary" plain :icon="Download" :loading="exporting">
-              下載 PNG（{{ EXPORT_DPI }} dpi）<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              下載 PNG<el-icon class="el-icon--right"><ArrowDown /></el-icon>
             </el-button>
             <template #dropdown>
               <el-dropdown-menu>
@@ -230,9 +225,13 @@
             <el-radio-button value="CI">95% CI</el-radio-button>
           </el-radio-group>
           <div class="spacer" />
+          <el-input v-model="dpiText" size="small" class="dpi-input" :placeholder="String(EXPORT_DPI)" clearable title="下載 PNG 的解析度；不填＝ 500 dpi">
+            <template #prepend>解析度</template>
+            <template #append>dpi</template>
+          </el-input>
           <el-dropdown trigger="click" max-height="420px" @command="(c) => download(c, 'line')">
             <el-button size="small" type="primary" plain :icon="Download" :loading="exporting">
-              下載 PNG（{{ EXPORT_DPI }} dpi）<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              下載 PNG<el-icon class="el-icon--right"><ArrowDown /></el-icon>
             </el-button>
             <template #dropdown>
               <el-dropdown-menu>
@@ -258,7 +257,7 @@ import SmallMultiplesChart from '@/components/SmallMultiplesChart.vue'
 import GroupBoxChart from '@/components/GroupBoxChart.vue'
 import PairedChart from '@/components/PairedChart.vue'
 import MeanLineChart from '@/components/MeanLineChart.vue'
-import { EXPORT_DPI } from '@/composables/useSmallMultiples'
+import { DPI_MAX, DPI_MIN, EXPORT_DPI } from '@/composables/useSmallMultiples'
 import { METRICS, bestPerSubject, describe, pairsOf, subjectOf, trendOf } from '@/lib/watchStats'
 import { fmtP, pairedTTest, tCritical, welchTTest } from '@/lib/ttest'
 import { readWatchExcel } from '@/lib/readWatchExcel'
@@ -299,27 +298,51 @@ const onVisible = () => { if (document.visibilityState === 'visible') loadDatase
 onMounted(() => { loadDatasets(); document.addEventListener('visibilitychange', onVisible) })
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 
-/** 原始 Excel 清單（同一個檔案的多個工作表合併成一項） */
-const sourceFiles = computed(() => {
-  const map = new Map()
-  for (const d of datasets.value) {
-    const key = d.storage_path || `none:${d.name}`
-    if (!map.has(key)) map.set(key, { ...d, names: [] })
-    map.get(key).names.push(d.name)
-  }
-  return [...map.values()]
-})
-const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString('zh-TW', { hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')
-
-const downloadingFile = ref(false)
-async function downloadSource(rec) {
-  downloadingFile.value = true
+/**
+ * 下載當前表格（Excel）：
+ *   「描述性統計」工作表 = 畫面上的統計表（目前勾選的資料組）
+ *   每組一個工作表 = 系統裡目前的資料（編號、第幾次量測、量測開始日期、天數、17 個指標）
+ */
+const downloadingTable = ref(false)
+async function downloadCurrentTable() {
+  downloadingTable.value = true
   try {
-    saveBlob(await api.downloadWatchFile(rec), rec.file_name || `${rec.names.join('_')}.xlsx`)
+    const XLSX = await import('xlsx') // 用到時才下載
+    const wb = XLSX.utils.book_new()
+    const label = (m) => (m.unit ? `${m.label}（${m.unit}）` : m.label)
+
+    const sub = ['N', '平均 ± SD', '中位數 [Q1–Q3]', '最小–最大']
+    const head1 = ['指標', ...shown.value.flatMap((ds) => [ds.name, '', '', ''])]
+    const head2 = ['', ...shown.value.flatMap(() => sub)]
+    const body = descRows.value.map((row) => [
+      label(row.metric),
+      ...shown.value.flatMap((ds) => {
+        const s = row.stats[ds.name]
+        const d = row.metric.digits
+        return [s?.n || '—', meanSd(s, d), medIqr(s, d), minMax(s, d)]
+      })
+    ])
+    const desc = XLSX.utils.aoa_to_sheet([head1, head2, ...body, [], ['每位受試者只取一次量測：缺值最少的一次；一樣多時取量測天數較長的一次。']])
+    desc['!merges'] = shown.value.map((_, i) => ({ s: { r: 0, c: 1 + i * 4 }, e: { r: 0, c: 4 + i * 4 } }))
+    desc['!cols'] = [{ wch: 24 }, ...shown.value.flatMap(() => [{ wch: 5 }, { wch: 16 }, { wch: 22 }, { wch: 16 }])]
+    XLSX.utils.book_append_sheet(wb, desc, '描述性統計')
+
+    for (const ds of shown.value) {
+      const metrics = METRICS.filter((m) => ds.found.includes(m.key))
+      const aoa = [
+        ['編號', '第幾次量測', '量測開始日期', '量測天數', ...metrics.map(label)],
+        ...ds.rows.map((r) => [r.code, r.visit, r.start ? r.start.replaceAll('-', '/') : '', r.days ?? '', ...metrics.map((m) => r.values[m.key] ?? '')])
+      ]
+      const ws = XLSX.utils.aoa_to_sheet(aoa)
+      ws['!cols'] = [{ wch: 13 }, { wch: 10 }, { wch: 13 }, { wch: 9 }, ...metrics.map(() => ({ wch: 14 }))]
+      XLSX.utils.book_append_sheet(wb, ws, ds.name.replace(/[\\/?*[\]:]/g, '_').slice(0, 31))
+    }
+    const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
+    saveBlob(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `腕動儀_當前表格_${shown.value.map((d) => d.name).join('_')}.xlsx`)
   } catch (e) {
     ElMessage.error('下載失敗：' + e.message)
   } finally {
-    downloadingFile.value = false
+    downloadingTable.value = false
   }
 }
 const unit = ref('month')
@@ -472,28 +495,43 @@ const FIG_NAME = computed(() => ({
 }[figTab.value]))
 const safe = (s) => s.replace(/[\\/:*?"<>|\s]+/g, '_')
 
+/** 使用者輸入的解析度：空白 = 預設 500 dpi；不合法回傳 null */
+const dpiText = ref('')
+function currentDpi() {
+  const t = String(dpiText.value ?? '').trim()
+  if (!t) return EXPORT_DPI
+  const n = Number(t)
+  if (!Number.isFinite(n) || n < DPI_MIN || n > DPI_MAX) return null
+  return Math.round(n)
+}
+
 /**
- * 下載 500 dpi PNG：all = 全部一張、each = 每個指標各一張、其他 = 單一指標
+ * 下載 PNG（解析度依輸入框，預設 500 dpi）：all = 全部一張、each = 每個指標各一張、其他 = 單一指標
  * which：'fig' = 上方分頁中的圖；'line' = 最下方的平均折線圖
  */
 async function download(cmd, which = 'fig') {
   const chart = which === 'line' ? lineRef.value : chartRef.value
   if (!chart) return
+  const dpi = currentDpi()
+  if (dpi == null) {
+    ElMessage.error(`解析度請輸入 ${DPI_MIN}～${DPI_MAX} 之間的數字（不填＝ ${EXPORT_DPI} dpi）`)
+    return
+  }
   const FIG = which === 'line' ? `平均折線圖_${errType.value}` : FIG_NAME.value
   exporting.value = true
   await new Promise((r) => setTimeout(r, 30)) // 讓「下載中」先顯示
   try {
     if (cmd === 'all') {
-      chart.exportPng(`腕動儀_${FIG}_全部指標.png`)
+      chart.exportPng(`腕動儀_${FIG}_全部指標_${dpi}dpi.png`, null, dpi)
     } else if (cmd === 'each') {
       for (const m of METRICS) {
-        chart.exportPng(`腕動儀_${FIG}_${safe(m.label)}.png`, [m.key])
+        chart.exportPng(`腕動儀_${FIG}_${safe(m.label)}_${dpi}dpi.png`, [m.key], dpi)
         await new Promise((r) => setTimeout(r, 350)) // 間隔一下，避免瀏覽器擋掉連續下載
       }
       ElMessage.success(`已下載 ${METRICS.length} 張圖（瀏覽器若詢問「是否允許下載多個檔案」請按允許）`)
     } else {
       const m = METRICS.find((x) => x.key === cmd)
-      chart.exportPng(`腕動儀_${FIG}_${safe(m.label)}.png`, [cmd])
+      chart.exportPng(`腕動儀_${FIG}_${safe(m.label)}_${dpi}dpi.png`, [cmd], dpi)
     }
   } catch (e) {
     ElMessage.error('圖片產生失敗：' + e.message)
@@ -556,7 +594,7 @@ async function onPickFile(uploadFile) {
       if (!old) { while (used.has(slot)) slot++; used.add(slot) }
       return { name: p.name, slot, rows: p.rows, found: p.found }
     })
-    await api.saveWatchDatasets(records, file)
+    await api.saveWatchDatasets(records) // 不保存原始 Excel（原始檔含姓名）
     for (const p of parsed) if (!selected.value.includes(p.name)) selected.value.push(p.name)
     await loadDatasets()
     const missing = parsed.filter((p) => p.missing.length).map((p) => `${p.name} 缺少 ${p.missing.length} 個指標`)
@@ -631,4 +669,5 @@ async function clearAll() {
 
 .chart-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
 .spacer { flex: 1; }
+.dpi-input { width: 190px; }
 </style>

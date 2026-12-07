@@ -13,7 +13,9 @@ echarts.use([LineChart, BoxplotChart, ScatterChart, CustomChart, GridComponent, 
 export const INK = { primary: '#0b0b0b', secondary: '#52514e', muted: '#898781', grid: '#e1e0d9', axis: '#c3c2b7' }
 
 /** 匯出解析度與尺寸（CSS 像素；1 英吋 = 96 CSS 像素） */
-export const EXPORT_DPI = 500
+export const EXPORT_DPI = 500 // 預設解析度（使用者可在畫面上自訂）
+export const DPI_MIN = 72
+export const DPI_MAX = 1200
 const EXPORT_WIDTH_ALL = 1100 // 全部指標一張：約 11.5 英吋寬
 const EXPORT_WIDTH_ONE = 600 // 單一指標：約 6.25 英吋寬（期刊單欄～雙欄）
 
@@ -51,7 +53,7 @@ export function useSmallMultiples(buildOption, deps, opts) {
    * 匯出 500 dpi PNG（另外在畫面外畫一張，不影響畫面上的圖）。
    * keys：只匯出這些指標；不給 = 全部指標一張
    */
-  function exportPng(filename, keys) {
+  function exportPng(filename, keys, dpi = EXPORT_DPI) {
     const panels = keys ? opts.panels().filter((p) => keys.includes(p.key)) : opts.panels()
     if (!panels.length) return
     const w = panels.length === 1 ? EXPORT_WIDTH_ONE : EXPORT_WIDTH_ALL
@@ -62,8 +64,8 @@ export function useSmallMultiples(buildOption, deps, opts) {
     const c = echarts.init(div, null, { width: w, height: L.height })
     try {
       c.setOption({ ...buildOption(L, panels), animation: false })
-      const url = c.getDataURL({ type: 'png', pixelRatio: EXPORT_DPI / 96, backgroundColor: '#ffffff' })
-      saveBlob(pngWithDpi(url, EXPORT_DPI), filename)
+      const url = c.getDataURL({ type: 'png', pixelRatio: dpi / 96, backgroundColor: '#ffffff' })
+      saveBlob(pngWithDpi(url, dpi), filename)
     } finally {
       c.dispose()
       div.remove()

@@ -202,6 +202,18 @@ create policy "watch files authenticated all" on storage.objects
   using (bucket_id = 'watch-files')
   with check (bucket_id = 'watch-files');
 
+-- ---------- 患者藥物（受試者編號、姓名、性別、年齡、多種用藥；不存身分證） ----------
+create table if not exists patient_meds (
+  id           bigint generated always as identity primary key,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
+  subject_code text not null unique,      -- 受試者編號，例如 LLD001
+  name         text,
+  gender       text,                      -- 男 / 女
+  age          integer,
+  meds         text[] not null default '{}' -- 每一種藥一個元素，例如 'zopiclone 7.5mg 1# hs'
+);
+
 -- ---------- 權限 (Row Level Security) ----------
 -- 只有「已登入」的使用者可以讀寫；未登入的人（只拿到 anon key）什麼都看不到
 alter table patients enable row level security;
@@ -209,17 +221,20 @@ alter table visits   enable row level security;
 alter table subjects enable row level security;
 alter table schedule_files enable row level security;
 alter table watch_datasets enable row level security;
+alter table patient_meds enable row level security;
 
 drop policy if exists "auth full access" on patients;
 drop policy if exists "auth full access" on visits;
 drop policy if exists "auth full access" on subjects;
 drop policy if exists "auth full access" on schedule_files;
 drop policy if exists "auth full access" on watch_datasets;
+drop policy if exists "auth full access" on patient_meds;
 create policy "auth full access" on patients for all to authenticated using (true) with check (true);
 create policy "auth full access" on visits   for all to authenticated using (true) with check (true);
 create policy "auth full access" on subjects for all to authenticated using (true) with check (true);
 create policy "auth full access" on schedule_files for all to authenticated using (true) with check (true);
 create policy "auth full access" on watch_datasets for all to authenticated using (true) with check (true);
+create policy "auth full access" on patient_meds for all to authenticated using (true) with check (true);
 
 revoke execute on function import_visits(date, text, jsonb, jsonb) from anon, public;
 grant  execute on function import_visits(date, text, jsonb, jsonb) to authenticated;
@@ -229,6 +244,6 @@ grant  execute on function import_subjects(text, jsonb) to authenticated;
 -- ---------- 資料表權限（新版 Supabase 專案預設不會自動授權，要明確給「已登入」角色） ----------
 -- 未登入（anon）不給任何權限；已登入（authenticated）可讀寫，實際能看到哪些資料仍由上面的 RLS 規則控制
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on patients, visits, subjects, schedule_files, watch_datasets to authenticated;
+grant select, insert, update, delete on patients, visits, subjects, schedule_files, watch_datasets, patient_meds to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
-revoke all on patients, visits, subjects, schedule_files, watch_datasets from anon;
+revoke all on patients, visits, subjects, schedule_files, watch_datasets, patient_meds from anon;

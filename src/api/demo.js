@@ -4,7 +4,12 @@ import { clearFiles, deleteFile, getFile, putFile } from '@/lib/fileStore'
 
 const KEY = 'lite-erp-demo-db-v5'
 
-const emptyDb = () => ({ patients: [], visits: [], subjects: [], schedule_files: [], seq: { patients: 0, visits: 0, subjects: 0, schedule_files: 0 }, cleaned: true })
+const TABLES = ['patients', 'visits', 'subjects', 'schedule_files', 'patient_meds']
+const emptyDb = () => ({
+  ...Object.fromEntries(TABLES.map((t) => [t, []])),
+  seq: Object.fromEntries(TABLES.map((t) => [t, 0])),
+  cleaned: true
+})
 
 /**
  * 舊版會自動產生虛構的範例資料，這裡只把那些挑出來刪掉，使用者自己匯入 / 新增的資料保留。
@@ -31,6 +36,8 @@ function load() {
     if (raw) {
       const db = JSON.parse(raw)
       if (!db.cleaned) save(removeOldSamples(db))
+      // 舊版存下來的資料沒有後來新增的資料表，補上空的
+      for (const t of TABLES) { db[t] ||= []; db.seq ||= {}; db.seq[t] ??= 0 }
       return db
     }
   } catch { /* 讀取失敗就從空的開始 */ }
@@ -127,6 +134,9 @@ export async function create(table, row) {
   if (table === 'patients' && row.chart_no && db.patients.some((p) => p.chart_no === row.chart_no)) {
     throw new Error('病歷號碼已存在')
   }
+  if (table === 'patient_meds' && db.patient_meds.some((p) => p.subject_code === row.subject_code)) {
+    throw new Error('duplicate：受試者編號已存在')
+  }
   const rec = { ...(table === 'visits' || table === 'subjects' ? { tags: [] } : {}), ...row, id: nextId(db, table), created_at: new Date().toISOString() }
   db[table].push(rec)
   save(db)
@@ -140,9 +150,25 @@ export async function update(table, id, row) {
   if (table === 'patients' && row.chart_no && db.patients.some((p) => p.chart_no === row.chart_no && p.id !== id)) {
     throw new Error('病歷號碼已存在')
   }
+  if (table === 'patient_meds' && row.subject_code && db.patient_meds.some((p) => p.subject_code === row.subject_code && p.id !== id)) {
+    throw new Error('duplicate：受試者編號已存在')
+  }
   Object.assign(rec, row)
   save(db)
   return delay(rec)
+}
+
+/** 患者藥物：依受試者編號新增或更新 */
+export async function upsertMeds(records) {
+  const db = load()
+  const now = new Date().toISOString()
+  for (const r of records) {
+    const cur = db.patient_meds.find((p) => p.subject_code === r.subject_code)
+    if (cur) Object.assign(cur, r, { updated_at: now })
+    else db.patient_meds.push({ ...r, id: nextId(db, 'patient_meds'), created_at: now, updated_at: now })
+  }
+  save(db)
+  return delay(null)
 }
 
 export async function remove(table, id) {
@@ -264,14 +290,13 @@ export async function listWatchDatasets() {
   return delay(loadWatch().map(normWatch).sort((a, b) => a.slot - b.slot))
 }
 
-export async function saveWatchDatasets(records, file) {
-  const storage_path = `watch/${Date.now()}_${file.name}`
-  await putFile(storage_path, file)
+export async function saveWatchDatasets(records) {
+  // 不保存原始 Excel（原始檔含姓名）；舊版存過的原始檔會一併刪除
   const list = loadWatch().map(normWatch)
   const now = new Date().toISOString()
   const oldPaths = []
   for (const r of records) {
-    const rec = { name: r.name, slot: r.slot, rows: r.rows, found: r.found, file_name: file.name, uploaded_at: now, storage_path }
+    const rec = { name: r.name, slot: r.slot, rows: r.rows, found: r.found, file_name: null, uploaded_at: now, storage_path: null }
     const i = list.findIndex((d) => d.name === r.name)
     if (i >= 0) { oldPaths.push(list[i].storage_path); list[i] = rec } else list.push(rec)
   }
@@ -291,12 +316,6 @@ export async function clearWatchDatasets() {
   const list = loadWatch().map(normWatch)
   saveWatch([])
   for (const p of new Set(list.map((d) => d.storage_path).filter(Boolean))) await deleteFile(p).catch(() => {})
-}
-
-export async function downloadWatchFile(rec) {
-  const blob = rec.storage_path ? await getFile(rec.storage_path) : null
-  if (!blob) throw new Error('這個資料組沒有保存原始檔（可能是更新前上傳的，請重新上傳一次）')
-  return blob
 }
 
 /** 示範模式專用：清空所有資料（含存在 IndexedDB 的檔案） */

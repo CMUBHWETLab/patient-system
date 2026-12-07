@@ -22,7 +22,6 @@
         </el-check-tag>
       </template>
       <span v-else class="muted">目前沒有名單。</span>
-      <span class="muted">名單會一直保留，每天 {{ PURGE_HOUR }}:00 自動清除全部名單（含原始 PDF）。</span>
     </div>
 
     <!-- 時段切換 -->
@@ -204,7 +203,7 @@ import { TAGS, tagList } from '@/lib/tags'
 import { indexSubjectsByName, matchSubjects } from '@/lib/subjects'
 import { readSchedulePdf } from '@/lib/readSchedulePdf'
 import { saveBlob } from '@/lib/download'
-import { PURGE_HOUR, purgeVersion } from '@/lib/purge'
+import { purgeVersion } from '@/lib/purge'
 
 const STATUSES = ['預約', '已報到', '已看診', '未報到']
 const HL = '__highlight__' // 篩選選單裡代表「黃色標示」的值

@@ -22,8 +22,8 @@
         </el-menu-item>
         <el-sub-menu index="patients-group">
           <template #title><el-icon><Document /></el-icon><span>患者管理</span></template>
-          <el-menu-item index="/today"><el-icon><Calendar /></el-icon><template #title>今日患者管理</template></el-menu-item>
-          <el-menu-item index="/patients"><el-icon><User /></el-icon><template #title>患者管理</template></el-menu-item>
+          <el-menu-item index="/today"><el-icon><Calendar /></el-icon><template #title>門診患者管理</template></el-menu-item>
+          <el-menu-item index="/patients"><el-icon><FirstAidKit /></el-icon><template #title>患者藥物管理</template></el-menu-item>
           <el-menu-item index="/subjects"><el-icon><Collection /></el-icon><template #title>受試者名單</template></el-menu-item>
         </el-sub-menu>
       </el-menu>
