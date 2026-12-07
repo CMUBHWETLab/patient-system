@@ -24,8 +24,8 @@
         <template #default="{ row }">
           <span v-if="!row.meds?.length" class="muted">（無）</span>
           <template v-else>
-            <span class="med-count">{{ row.meds.length }} 種</span>
             <el-tag v-for="(m, i) in row.meds" :key="i" size="small" type="info" effect="plain" class="med" :class="{ hit: hitMed(m) }">{{ m }}</el-tag>
+            <span class="med-count">（{{ row.meds.length }}種）</span>
           </template>
         </template>
       </el-table-column>
@@ -307,7 +307,7 @@ onMounted(load)
 
 <style scoped>
 .muted { color: #898781; font-size: 13px; }
-.med-count { font-size: 12px; color: #52514e; margin-right: 6px; white-space: nowrap; }
+.med-count { font-size: 12px; color: #52514e; white-space: nowrap; }
 .med { margin: 2px 4px 2px 0; }
 .med.hit { border-color: #2a78d6; color: #2a78d6; background: #eaf2fc; }
 .med-list { width: 100%; }
