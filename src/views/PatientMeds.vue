@@ -11,7 +11,7 @@
         <el-button type="success" :icon="Upload" :loading="parsing">匯入 Excel</el-button>
       </el-upload>
       <el-button :icon="Download" :disabled="!rows.length" :loading="downloading" @click="downloadExcel">下載 Excel</el-button>
-      <el-button type="primary" :icon="Plus" @click="openDialog()">新增患者</el-button>
+      <el-button type="primary" :icon="Plus" @click="openDialog()">新增受試者</el-button>
       <el-button type="danger" plain :icon="Delete" :disabled="!shownRows.length" @click="removeAll">刪除全部</el-button>
     </div>
 
@@ -38,7 +38,7 @@
     </el-table>
 
     <!-- 新增 / 編輯 -->
-    <el-dialog v-model="dialog" :title="form.id ? '編輯患者用藥' : '新增患者'" width="min(620px, 96vw)">
+    <el-dialog v-model="dialog" :title="form.id ? '編輯受試者用藥' : '新增受試者'" width="min(620px, 96vw)">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="受試者編號" prop="subject_code">
           <el-input v-model="form.subject_code" placeholder="例如 LLD001" style="width: 200px" @blur="fillFromSubject" />
@@ -155,7 +155,7 @@ async function removeAll() {
   const list = rows.value.filter((r) => !group.value || groupOfCode(r.subject_code) === group.value)
   const label = group.value ? `${group.value} 組` : '全部'
   try {
-    await ElMessageBox.confirm(`確定刪除${label}患者的用藥資料（共 ${list.length} 位）？此動作無法復原。`, '刪除全部', {
+    await ElMessageBox.confirm(`確定刪除${label}受試者的用藥資料（共 ${list.length} 位）？此動作無法復原。`, '刪除全部', {
       type: 'warning', confirmButtonText: `刪除 ${list.length} 位`, confirmButtonClass: 'el-button--danger'
     })
   } catch { return }
@@ -279,7 +279,7 @@ async function confirmImport() {
       }
     })
     for (let i = 0; i < records.length; i += 500) await api.upsertMeds(records.slice(i, i + 500))
-    ElMessage.success(`已匯入 ${records.length} 位患者的用藥資料`)
+    ElMessage.success(`已匯入 ${records.length} 位受試者的用藥資料`)
     preview.show = false
     await load()
   } catch (e) {
@@ -294,7 +294,7 @@ async function downloadExcel() {
   try {
     const XLSX = await import('xlsx')
     const data = buildMedWorkbook(XLSX, rows.value)
-    saveBlob(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `患者用藥_${fmtDate(new Date()).replaceAll('-', '')}.xlsx`)
+    saveBlob(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `受試者用藥_${fmtDate(new Date()).replaceAll('-', '')}.xlsx`)
   } catch (e) {
     ElMessage.error('下載失敗：' + e.message)
   } finally {
