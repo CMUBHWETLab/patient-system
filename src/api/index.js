@@ -103,6 +103,10 @@ const remote = {
   upsertMeds: (records) =>
     run(supabase.from('patient_meds').upsert(records.map((r) => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: 'subject_code' })),
 
+  /** 本院用藥外觀選擇：依 med_key（成分|劑量）新增或更新 */
+  saveDrugChoice: (rec) =>
+    run(supabase.from('drug_choices').upsert({ ...rec, updated_at: new Date().toISOString() }, { onConflict: 'med_key' }).select().single()),
+
   // ---------- 腕動儀儀表板（多台電腦共用） ----------
 
   /** 全部資料組：[{ name, file_name, uploaded_at, slot, rows, found, storage_path }] */

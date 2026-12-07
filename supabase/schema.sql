@@ -214,6 +214,17 @@ create table if not exists patient_meds (
   meds         text[] not null default '{}' -- 每一種藥一個元素，例如 'zopiclone 7.5mg 1# hs'
 );
 
+-- ---------- 本院用藥外觀選擇（每種「成分＋劑量」記住醫院實際使用的廠牌，全系統共用） ----------
+create table if not exists drug_choices (
+  id         bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  med_key    text not null unique,   -- 成分|劑量，例如 benzbromarone|100mg
+  license    text not null,          -- 食藥署許可證字號
+  name_zh    text,
+  image_id   text                    -- 食藥署外觀照片 ID
+);
+
 -- ---------- 權限 (Row Level Security) ----------
 -- 只有「已登入」的使用者可以讀寫；未登入的人（只拿到 anon key）什麼都看不到
 alter table patients enable row level security;
@@ -222,6 +233,7 @@ alter table subjects enable row level security;
 alter table schedule_files enable row level security;
 alter table watch_datasets enable row level security;
 alter table patient_meds enable row level security;
+alter table drug_choices enable row level security;
 
 drop policy if exists "auth full access" on patients;
 drop policy if exists "auth full access" on visits;
@@ -229,12 +241,14 @@ drop policy if exists "auth full access" on subjects;
 drop policy if exists "auth full access" on schedule_files;
 drop policy if exists "auth full access" on watch_datasets;
 drop policy if exists "auth full access" on patient_meds;
+drop policy if exists "auth full access" on drug_choices;
 create policy "auth full access" on patients for all to authenticated using (true) with check (true);
 create policy "auth full access" on visits   for all to authenticated using (true) with check (true);
 create policy "auth full access" on subjects for all to authenticated using (true) with check (true);
 create policy "auth full access" on schedule_files for all to authenticated using (true) with check (true);
 create policy "auth full access" on watch_datasets for all to authenticated using (true) with check (true);
 create policy "auth full access" on patient_meds for all to authenticated using (true) with check (true);
+create policy "auth full access" on drug_choices for all to authenticated using (true) with check (true);
 
 revoke execute on function import_visits(date, text, jsonb, jsonb) from anon, public;
 grant  execute on function import_visits(date, text, jsonb, jsonb) to authenticated;
@@ -244,6 +258,6 @@ grant  execute on function import_subjects(text, jsonb) to authenticated;
 -- ---------- 資料表權限（新版 Supabase 專案預設不會自動授權，要明確給「已登入」角色） ----------
 -- 未登入（anon）不給任何權限；已登入（authenticated）可讀寫，實際能看到哪些資料仍由上面的 RLS 規則控制
 grant usage on schema public to authenticated;
-grant select, insert, update, delete on patients, visits, subjects, schedule_files, watch_datasets, patient_meds to authenticated;
+grant select, insert, update, delete on patients, visits, subjects, schedule_files, watch_datasets, patient_meds, drug_choices to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
-revoke all on patients, visits, subjects, schedule_files, watch_datasets, patient_meds from anon;
+revoke all on patients, visits, subjects, schedule_files, watch_datasets, patient_meds, drug_choices from anon;

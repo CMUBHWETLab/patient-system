@@ -24,7 +24,10 @@
         <template #default="{ row }">
           <span v-if="!row.meds?.length" class="muted">（無）</span>
           <template v-else>
-            <el-tag v-for="(m, i) in row.meds" :key="i" size="small" type="info" effect="plain" class="med" :class="{ hit: hitMed(m) }">{{ m }}</el-tag>
+            <el-tag v-for="(m, i) in row.meds" :key="i" size="small" type="info" effect="plain" class="med" :class="{ hit: hitMed(m), has: hasChoice(m) }"
+              title="點一下查看藥品外觀" @click="openDrug(m)">
+              <el-icon v-if="hasChoice(m)" class="pic"><Picture /></el-icon>{{ m }}
+            </el-tag>
             <span class="med-count">（{{ row.meds.length }}種）</span>
           </template>
         </template>
@@ -97,14 +100,19 @@
         <el-button type="primary" :loading="importing" :disabled="!preview.sheets.some((s) => s.selected)" @click="confirmImport">匯入</el-button>
       </template>
     </el-dialog>
+
+    <!-- 藥品外觀（點用藥標籤開啟） -->
+    <DrugInfoDialog v-model="drug.show" :med="drug.med" :choices="choiceMap" @changed="loadChoices" />
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete, Download, Plus, Search, Upload } from '@element-plus/icons-vue'
+import { Delete, Download, Picture, Plus, Search, Upload } from '@element-plus/icons-vue'
 import { api } from '@/api'
+import DrugInfoDialog from '@/components/DrugInfoDialog.vue'
+import { medKey } from '@/lib/drugMatch'
 import { GROUPS } from '@/lib/subjects'
 import { buildMedWorkbook, groupOfCode, parseMedWorkbook } from '@/lib/meds'
 import { fmtDate } from '@/lib/dates'
@@ -113,6 +121,19 @@ import { saveBlob } from '@/lib/download'
 const TABLE = 'patient_meds'
 const rows = ref([])
 const subjects = ref([]) // 用來依編號帶入年齡
+
+// ---------- 藥品外觀：本院使用的廠牌（全系統共用） ----------
+const choices = ref([])
+const choiceMap = computed(() => new Map(choices.value.map((c) => [c.med_key, c])))
+const hasChoice = (m) => choiceMap.value.has(medKey(m))
+const drug = reactive({ show: false, med: '' })
+function openDrug(m) {
+  drug.med = m
+  drug.show = true
+}
+async function loadChoices() {
+  choices.value = await api.list('drug_choices').catch(() => []) // 尚未建立資料表時不影響其他功能
+}
 const loading = ref(false)
 const group = ref('')
 const keyword = ref('')
@@ -302,13 +323,16 @@ async function downloadExcel() {
   }
 }
 
-onMounted(load)
+onMounted(() => { load(); loadChoices() })
 </script>
 
 <style scoped>
 .muted { color: #898781; font-size: 13px; }
 .med-count { font-size: 12px; color: #52514e; white-space: nowrap; }
-.med { margin: 2px 4px 2px 0; }
+.med { margin: 2px 4px 2px 0; cursor: pointer; }
+.med:hover { border-color: #2a78d6; color: #2a78d6; }
+.med.has { border-color: #95d475; }
+.pic { margin-right: 3px; vertical-align: -2px; color: #529b2e; }
 .med.hit { border-color: #2a78d6; color: #2a78d6; background: #eaf2fc; }
 .med-list { width: 100%; }
 .med-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }

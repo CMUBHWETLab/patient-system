@@ -4,7 +4,7 @@ import { clearFiles, deleteFile, getFile, putFile } from '@/lib/fileStore'
 
 const KEY = 'lite-erp-demo-db-v5'
 
-const TABLES = ['patients', 'visits', 'subjects', 'schedule_files', 'patient_meds']
+const TABLES = ['patients', 'visits', 'subjects', 'schedule_files', 'patient_meds', 'drug_choices']
 const emptyDb = () => ({
   ...Object.fromEntries(TABLES.map((t) => [t, []])),
   seq: Object.fromEntries(TABLES.map((t) => [t, 0])),
@@ -156,6 +156,17 @@ export async function update(table, id, row) {
   Object.assign(rec, row)
   save(db)
   return delay(rec)
+}
+
+/** 本院用藥外觀選擇：依 med_key 新增或更新 */
+export async function saveDrugChoice(rec) {
+  const db = load()
+  const now = new Date().toISOString()
+  let cur = db.drug_choices.find((c) => c.med_key === rec.med_key)
+  if (cur) Object.assign(cur, rec, { updated_at: now })
+  else db.drug_choices.push((cur = { ...rec, id: nextId(db, 'drug_choices'), created_at: now, updated_at: now }))
+  save(db)
+  return delay(cur)
 }
 
 /** 患者藥物：依受試者編號新增或更新 */
