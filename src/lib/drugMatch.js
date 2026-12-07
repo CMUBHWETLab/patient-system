@@ -20,7 +20,7 @@ export function parseMed(s) {
   return { raw: String(s || ''), word: words[0] || '', words, strength }
 }
 
-/** 記住「本院使用」用的鍵：成分＋劑量（不同頻次、顆數共用同一個選擇） */
+/** 記住「本系統使用」用的鍵：成分＋劑量（不同頻次、顆數共用同一個選擇） */
 export const medKey = (s) => {
   const p = parseMed(s)
   return p.word ? `${p.word}|${p.strength}` : String(s || '').trim().toLowerCase()

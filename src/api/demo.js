@@ -158,7 +158,7 @@ export async function update(table, id, row) {
   return delay(rec)
 }
 
-/** 本院用藥外觀選擇：依 med_key 新增或更新 */
+/** 本系統用藥外觀選擇：依 med_key 新增或更新 */
 export async function saveDrugChoice(rec) {
   const db = load()
   const now = new Date().toISOString()

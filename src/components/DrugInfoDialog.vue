@@ -13,9 +13,9 @@
           </el-tag>
         </div>
 
-        <!-- 本院使用 -->
+        <!-- 本系統使用 -->
         <div v-if="chosen" class="chosen">
-          <div class="chosen-label"><el-icon><CircleCheckFilled /></el-icon> 本院使用</div>
+          <div class="chosen-label"><el-icon><CircleCheckFilled /></el-icon> 本系統使用</div>
           <div class="chosen-body">
             <a v-if="chosenItem" :href="imageUrl(data, chosenItem, true)" target="_blank" rel="noopener noreferrer" title="開啟原圖">
               <img :src="imageUrl(data, chosenItem)" :alt="chosenItem.z" class="chosen-img" />
@@ -29,7 +29,7 @@
               <div v-else class="muted">（這個許可證已不在最新的食藥署外觀資料中）</div>
               <div class="actions">
                 <el-button size="small" @click="showCandidates = !showCandidates">{{ showCandidates ? '收起候選' : '更換' }}</el-button>
-                <el-button size="small" type="danger" plain :loading="saving" @click="clearChoice">取消本院選擇</el-button>
+                <el-button size="small" type="danger" plain :loading="saving" @click="clearChoice">取消本系統選擇</el-button>
               </div>
             </div>
           </div>
@@ -41,7 +41,7 @@
             description="查無外觀資料。食藥署外觀資料以口服錠劑、膠囊為主，吸入劑、針劑、眼藥水等大多沒有照片；也可能是藥名寫法和許可證不同。" />
           <template v-else>
             <div class="cand-head">
-              <span>{{ chosen ? '更換為：' : '請選出本院實際使用的廠牌（選一次，全系統都會記住）' }}</span>
+              <span>{{ chosen ? '更換為：' : '請選出本系統要使用的廠牌（選一次，全系統都會記住）' }}</span>
               <div class="spacer" />
               <el-input v-model="filter" size="small" clearable placeholder="篩選：品名 / 顏色 / 刻字" style="width: 200px" />
               <el-checkbox v-model="includeInvalid" size="small">含已註銷</el-checkbox>
@@ -56,7 +56,7 @@
                 <ItemFacts :it="it" compact />
                 <el-tag v-if="!it.v" size="small" type="info">許可證已註銷</el-tag>
                 <el-button size="small" type="primary" :plain="chosen?.license !== it.l" :loading="saving && pending === it.l" class="pick" @click="choose(it)">
-                  {{ chosen?.license === it.l ? '目前本院使用' : '設為本院使用' }}
+                  {{ chosen?.license === it.l ? '目前本系統使用' : '設為本系統使用' }}
                 </el-button>
               </div>
             </div>
@@ -66,7 +66,7 @@
       <el-alert v-else-if="error" type="error" :closable="false" :title="error" />
     </div>
     <template #footer>
-      <span class="source">資料來源：{{ data?.source || '食藥署開放資料' }}（{{ data?.generatedAt || '' }}）。照片僅供辨識參考，實際用藥請以醫院藥品資訊為準。</span>
+      <span class="source">資料來源：{{ data?.source || '食藥署' }}（{{ data?.generatedAt || '' }}）。照片僅供辨識參考，實際用藥請以醫院藥品資訊為準。</span>
     </template>
   </el-dialog>
 </template>
@@ -81,7 +81,7 @@ import { buildIndex, findCandidates, imageUrl, medKey } from '@/lib/drugMatch'
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   med: { type: String, default: '' },
-  /** Map：med_key → 本院選擇紀錄 */
+  /** Map：med_key → 本系統選擇紀錄 */
   choices: { type: Map, default: () => new Map() }
 })
 const emit = defineEmits(['update:modelValue', 'changed'])
@@ -160,7 +160,7 @@ async function choose(it) {
   pending.value = it.l
   try {
     await api.saveDrugChoice({ med_key: key.value, license: it.l, name_zh: it.z, image_id: it.i })
-    ElMessage.success(`已設為本院使用：${it.z}`)
+    ElMessage.success(`已設為本系統使用：${it.z}`)
     showCandidates.value = false
     emit('changed')
   } catch (e) {
@@ -175,7 +175,7 @@ async function clearChoice() {
   saving.value = true
   try {
     await api.remove('drug_choices', chosen.value.id)
-    ElMessage.success('已取消本院選擇')
+    ElMessage.success('已取消本系統選擇')
     emit('changed')
   } catch (e) {
     ElMessage.error(e.message)

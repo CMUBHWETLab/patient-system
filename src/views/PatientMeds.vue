@@ -122,7 +122,7 @@ const TABLE = 'patient_meds'
 const rows = ref([])
 const subjects = ref([]) // 用來依編號帶入年齡
 
-// ---------- 藥品外觀：本院使用的廠牌（全系統共用） ----------
+// ---------- 藥品外觀：本系統使用的廠牌（全系統共用） ----------
 const choices = ref([])
 const choiceMap = computed(() => new Map(choices.value.map((c) => [c.med_key, c])))
 const hasChoice = (m) => choiceMap.value.has(medKey(m))
