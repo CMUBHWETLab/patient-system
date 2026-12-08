@@ -13,7 +13,8 @@ const router = createRouter({
       children: [
         { path: '', name: 'dashboard', component: () => import('@/views/Dashboard.vue'), meta: { title: '首頁' } },
         { path: 'today', name: 'today', component: () => import('@/views/TodayPatients.vue'), meta: { title: '門診患者管理' } },
-        { path: 'patients', name: 'patients', component: () => import('@/views/PatientMeds.vue'), meta: { title: '受試者藥物管理' } },
+        { path: 'patients', name: 'patients', component: () => import('@/views/PatientMeds.vue'), meta: { title: '受試者用藥清單' } },
+        { path: 'med-analysis', name: 'med-analysis', component: () => import('@/views/MedAnalysis.vue'), meta: { title: '受試者藥物分析' } },
         { path: 'subjects', name: 'subjects', component: () => import('@/views/Subjects.vue'), meta: { title: '受試者名單' } }
       ]
     },

@@ -5,7 +5,7 @@
         <el-radio-button value="">全部 {{ rows.length }}</el-radio-button>
         <el-radio-button v-for="g in groupTabs" :key="g" :value="g">{{ g }} {{ countOf(g) }}</el-radio-button>
       </el-radio-group>
-      <el-input v-model="keyword" placeholder="搜尋編號 / 姓名 / 藥名" clearable :prefix-icon="Search" size="small" style="width: 200px" />
+      <el-input v-model="keyword" placeholder="搜尋編號 / 姓名 / 藥名（可打中文商品名）" clearable :prefix-icon="Search" size="small" style="width: 260px" />
       <div class="spacer" />
       <el-upload :auto-upload="false" :show-file-list="false" accept=".xlsx,.xls" :on-change="onPickFile">
         <el-button type="success" :icon="Upload" :loading="parsing">匯入 Excel</el-button>
@@ -15,6 +15,14 @@
       <el-button type="danger" plain :icon="Delete" :disabled="!shownRows.length" @click="removeAll">刪除全部</el-button>
     </div>
 
+    <div v-if="brandMissing && !shownRows.length" class="brand-hint miss">
+      <el-icon><InfoFilled /></el-icon>食藥署藥品外觀資料中查不到「{{ keyword.trim() }}」這個商品名，請改用英文成分名搜尋（例如 diltiazem）
+    </div>
+    <div v-if="brandText || brandLoading" class="brand-hint">
+      <el-icon><InfoFilled /></el-icon>
+      <span v-if="brandLoading && !brandText">查詢中文商品名…</span>
+      <span v-else>{{ brandText }}，找到 {{ shownRows.length }} 位有使用這個成分的受試者（依食藥署許可證資料）</span>
+    </div>
     <el-table v-loading="loading" :data="shownRows" empty-text="還沒有資料，可以匯入 Excel 或手動新增">
       <el-table-column prop="subject_code" label="受試者編號" width="120" sortable :sort-method="codeSort" />
       <el-table-column prop="name" label="姓名" width="100" />
@@ -107,12 +115,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Delete, Download, Picture, Plus, Search, Upload } from '@element-plus/icons-vue'
 import { api } from '@/api'
 import DrugInfoDialog from '@/components/DrugInfoDialog.vue'
 import { medKey } from '@/lib/drugMatch'
+import { brandLookup, hasCJK, loadDrugIndex, medMatchesBrand } from '@/lib/drugIndex'
 import { GROUPS } from '@/lib/subjects'
 import { buildMedWorkbook, groupOfCode, parseMedWorkbook } from '@/lib/meds'
 import { fmtDate } from '@/lib/dates'
@@ -145,11 +154,42 @@ const byCode = computed(() => new Map(rows.value.map((r) => [r.subject_code, r])
 const subjectByCode = computed(() => new Map(subjects.value.filter((s) => s.subject_code).map((s) => [s.subject_code.toUpperCase(), s])))
 
 const kw = computed(() => keyword.value.trim().toLowerCase())
-const hitMed = (m) => kw.value && m.toLowerCase().includes(kw.value)
+
+// 中文商品名搜尋：打「迪心贊」→ 依食藥署許可證資料找出成分 diltiazem，再找有吃這個成分的受試者
+const brand = ref(null) // { names, ingredients, brands }
+const brandLoading = ref(false)
+const brandMissing = ref(false) // 打了中文但查不到商品名
+let brandTimer
+watch(kw, (k) => {
+  clearTimeout(brandTimer)
+  brand.value = null
+  brandMissing.value = false
+  if (!hasCJK(k)) return
+  brandTimer = setTimeout(async () => {
+    brandLoading.value = true
+    try {
+      const index = await loadDrugIndex()
+      if (kw.value === k) { brand.value = brandLookup(index, k); brandMissing.value = !brand.value }
+    } catch {
+      // 外觀資料載入失敗時，只用一般文字搜尋
+    } finally {
+      brandLoading.value = false
+    }
+  }, 250)
+})
+const brandText = computed(() => {
+  const b = brand.value
+  if (!b) return ''
+  const names = b.names.slice(0, 3).join('、') + (b.names.length > 3 ? ` 等 ${b.names.length} 個品項` : '')
+  return `「${keyword.value.trim()}」＝ ${[...b.ingredients].join(' + ')}（${names}）`
+})
+
+const textHit = (v) => String(v || '').toLowerCase().includes(kw.value)
+const hitMed = (m) => !!kw.value && (textHit(m) || medMatchesBrand(m, brand.value))
 const shownRows = computed(() =>
   rows.value
     .filter((r) => !group.value || groupOfCode(r.subject_code) === group.value)
-    .filter((r) => !kw.value || [r.subject_code, r.name, ...(r.meds || [])].some((v) => String(v || '').toLowerCase().includes(kw.value)))
+    .filter((r) => !kw.value || [r.subject_code, r.name].some(textHit) || (r.meds || []).some(hitMed))
     .sort(codeSort)
 )
 
@@ -327,6 +367,8 @@ onMounted(() => { load(); loadChoices() })
 </script>
 
 <style scoped>
+.brand-hint { display: flex; align-items: center; gap: 6px; margin: -4px 0 10px; padding: 6px 12px; border-radius: 6px; background: #ecf5ff; color: #2b5d9b; font-size: 13px; }
+.brand-hint.miss { background: #fdf6ec; color: #8a5a00; }
 .muted { color: #898781; font-size: 13px; }
 .med-count { font-size: 12px; color: #52514e; white-space: nowrap; }
 .med { margin: 2px 4px 2px 0; cursor: pointer; }

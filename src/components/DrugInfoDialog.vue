@@ -76,7 +76,8 @@ import { computed, h, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { CircleCheckFilled } from '@element-plus/icons-vue'
 import { api } from '@/api'
-import { buildIndex, findCandidates, imageUrl, medKey } from '@/lib/drugMatch'
+import { findCandidates, imageUrl, medKey } from '@/lib/drugMatch'
+import { loadDrugIndex } from '@/lib/drugIndex'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -99,18 +100,6 @@ const ItemFacts = (p) => {
   return h('div', { class: 'facts' }, rows.map(([k, v]) => h('div', [h('span', { style: 'color:#898781' }, k + '：'), v])))
 }
 ItemFacts.props = ['it', 'compact']
-
-// 外觀對照表只下載一次（約 500 KB），所有視窗共用
-let indexPromise
-function loadIndex() {
-  if (!indexPromise) {
-    indexPromise = fetch(`${import.meta.env.BASE_URL}drug-appearance.json`)
-      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() })
-      .then(buildIndex)
-      .catch((e) => { indexPromise = null; throw e })
-  }
-  return indexPromise
-}
 
 const loading = ref(false)
 const error = ref('')
@@ -146,7 +135,7 @@ watch(() => [props.modelValue, props.med], async ([open]) => {
   result.value = null
   loading.value = true
   try {
-    index.value = await loadIndex()
+    index.value = await loadDrugIndex()
     result.value = findCandidates(index.value, props.med)
   } catch (e) {
     error.value = '藥品外觀資料載入失敗：' + e.message

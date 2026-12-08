@@ -18,7 +18,11 @@ const looksLikeMed = (s) => /[A-Za-z]{3,}/.test(s) && /\d|#/.test(s)
 /** 編號 → 組別（LLD / AD / MOHWB），對不上回傳 '其他' */
 export function groupOfCode(code) {
   const c = norm(code).toUpperCase()
-  return [...GROUPS].sort((a, b) => b.length - a.length).find((g) => c.startsWith(g)) || '其他'
+  const hit = [...GROUPS].sort((a, b) => b.length - a.length).find((g) => c.startsWith(g))
+  if (hit) return hit
+  // 打錯的編號（例如 LL0D23：字首夾了數字）→ 去掉字首裡的數字再比對
+  const prefix = c.replace(/\d+[A-Z]?$/, '').replace(/\d/g, '')
+  return GROUPS.find((g) => g === prefix) || '其他'
 }
 
 function normalizeGender(v) {
@@ -83,6 +87,7 @@ export function parseMedWorkbook(XLSX, data) {
       if (seen.has(code)) warnings.push(`編號重複：${code}（以最後一筆為準）`)
       if (!name) warnings.push(`沒有姓名：${code}`)
       if (groupOfCode(code) === '其他') warnings.push(`編號格式不符：${code}（${name}），會歸在「其他」`)
+      else if (!CODE.test(code)) warnings.push(`編號格式可能打錯：${code}（${name}），暫時歸在 ${groupOfCode(code)} 組`)
       seen.add(code)
       const row = {
         subject_code: code,

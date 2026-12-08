@@ -7,6 +7,12 @@
       <text :x="PAD_L - 8" :y="yOf(t) + 4" text-anchor="end" font-size="11" :font-family="MONO" fill="#64748b">{{ fmt(t, tickDigits) }}</text>
     </g>
 
+    <!-- 參考線（例如多重用藥門檻 5、10） -->
+    <g v-for="r in refLines" :key="'ref' + r.v">
+      <line v-if="r.v >= domain[0] && r.v <= domain[1]" :x1="PAD_L" :y1="yOf(r.v)" :x2="W - PAD_R" :y2="yOf(r.v)" :stroke="r.color || '#d97706'" stroke-width="1.2" stroke-dasharray="5,4" />
+      <text v-if="r.v >= domain[0] && r.v <= domain[1]" :x="W - PAD_R - 2" :y="yOf(r.v) - 4" text-anchor="end" font-size="10" font-weight="700" :fill="r.color || '#d97706'">{{ r.label }}</text>
+    </g>
+
     <g v-for="g in stats" :key="g.name">
       <template v-if="g.n">
         <!-- 鬚線與盒子 -->
@@ -50,7 +56,11 @@ const props = defineProps({
   unit: { type: String, default: '' },
   digits: { type: Number, default: 1 },
   pText: { type: String, default: '' },
-  pSig: { type: Boolean, default: false }
+  pSig: { type: Boolean, default: false },
+  /** 水平參考線：[{ v, label, color }] */
+  refLines: { type: Array, default: () => [] },
+  /** 數值是否為整數（例如處方數）：刻度只用整數 */
+  integer: { type: Boolean, default: false }
 })
 
 const SANS = '-apple-system, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif'
@@ -80,8 +90,8 @@ const jitter = (seed) => {
 const allVals = computed(() => props.groups.flatMap((g) => g.points.map((p) => p.v)))
 const domain = computed(() => {
   if (!allVals.value.length) return [0, 1]
-  const lo = Math.min(...allVals.value)
-  const hi = Math.max(...allVals.value)
+  const lo = Math.min(...allVals.value, ...props.refLines.map((r) => r.v))
+  const hi = Math.max(...allVals.value, ...props.refLines.map((r) => r.v))
   const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.1 || 1
   return [lo - pad, hi + pad]
 })
@@ -89,7 +99,8 @@ const step = computed(() => {
   const span = domain.value[1] - domain.value[0]
   const raw = span / 5
   const mag = 10 ** Math.floor(Math.log10(raw))
-  return [1, 2, 2.5, 5, 10].map((m) => Number((m * mag).toPrecision(3))).find((s) => s >= raw)
+  const st = [1, 2, 2.5, 5, 10].map((m) => Number((m * mag).toPrecision(3))).find((s) => s >= raw)
+  return props.integer ? Math.max(1, Math.round(st)) : st
 })
 // 刻度的小數位數 = 間距的小數位數（例如 0.25 → 2 位）
 const tickDigits = computed(() => (String(step.value).split('.')[1] || '').length)
