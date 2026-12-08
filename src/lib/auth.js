@@ -32,6 +32,22 @@ export async function signIn(email, password) {
   auth.user = data.user
 }
 
+/** 顯示名稱：有設定就顯示名稱，沒有就顯示信箱 */
+export const displayName = (user) => user?.user_metadata?.display_name || user?.email || ''
+
+/** 更改自己的顯示名稱（存在帳號資料裡，換電腦登入也一樣） */
+export async function updateDisplayName(name) {
+  const display_name = String(name || '').trim()
+  if (isDemo) {
+    auth.user = { ...auth.user, user_metadata: { ...(auth.user?.user_metadata || {}), display_name } }
+    authStorage.setItem(DEMO_KEY, JSON.stringify(auth.user))
+    return
+  }
+  const { data, error } = await supabase.auth.updateUser({ data: { display_name } })
+  if (error) throw new Error(error.message)
+  auth.user = data.user
+}
+
 export async function signOut() {
   if (isDemo) {
     authStorage.removeItem(DEMO_KEY)

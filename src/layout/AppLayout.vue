@@ -23,8 +23,8 @@
         <el-sub-menu index="patients-group">
           <template #title><el-icon><Document /></el-icon><span>患者管理</span></template>
           <el-menu-item index="/today"><el-icon><Calendar /></el-icon><template #title>門診患者管理</template></el-menu-item>
-          <el-menu-item index="/subjects"><el-icon><Collection /></el-icon><template #title>受試者名單</template></el-menu-item>
           <el-menu-item index="/patients"><el-icon><FirstAidKit /></el-icon><template #title>受試者藥物管理</template></el-menu-item>
+          <el-menu-item index="/subjects"><el-icon><Collection /></el-icon><template #title>受試者名單</template></el-menu-item>
         </el-sub-menu>
       </el-menu>
     </el-aside>
@@ -46,13 +46,21 @@
             <span class="ext-text">量表計算</span>
           </el-button>
         </a>
+        <!-- 外部連結：實驗室網頁（另開新分頁） -->
+        <a :href="LAB_URL" target="_blank" rel="noopener noreferrer" class="ext-link" title="開啟實驗室網頁（新分頁）">
+          <el-button type="primary" plain size="small" :icon="House">
+            <span class="ext-text">實驗室網頁</span>
+          </el-button>
+        </a>
         <el-dropdown @command="onCommand">
-          <span class="user">
+          <span class="user" :title="auth.user?.email">
             <el-avatar :size="30" :icon="UserFilled" />
-            <span class="email">{{ auth.user?.email }}</span>
+            <span class="email">{{ displayName(auth.user) }}</span>
           </span>
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item disabled class="who">{{ auth.user?.email }}</el-dropdown-item>
+              <el-dropdown-item command="rename" divided :icon="EditPen">更改名稱</el-dropdown-item>
               <el-dropdown-item v-if="isDemo" command="reset">清空所有資料</el-dropdown-item>
               <el-dropdown-item command="logout">登出</el-dropdown-item>
             </el-dropdown-menu>
@@ -70,12 +78,13 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
-import { Link, UserFilled } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { EditPen, House, Link, UserFilled } from '@element-plus/icons-vue'
 
 /** 右上角的外部工具連結 */
 const PSQI_URL = 'https://cmubh.github.io/PSQImath/'
-import { auth, signOut } from '@/lib/auth'
+const LAB_URL = 'https://cmubhwetlab.github.io/lab-web/'
+import { auth, displayName, signOut, updateDisplayName } from '@/lib/auth'
 import { isDemo } from '@/lib/supabase'
 import { resetDemo } from '@/api/demo'
 import { runPurge } from '@/lib/purge'
@@ -106,7 +115,24 @@ onBeforeUnmount(() => {
 })
 
 async function onCommand(cmd) {
-  if (cmd === 'logout') {
+  if (cmd === 'rename') {
+    let value
+    try {
+      ;({ value } = await ElMessageBox.prompt('右上角會顯示這個名稱（留空 = 顯示信箱）', '更改名稱', {
+        inputValue: auth.user?.user_metadata?.display_name || '',
+        inputPlaceholder: '例如：王小明',
+        inputValidator: (v) => String(v || '').trim().length <= 20 || '名稱最多 20 個字',
+        confirmButtonText: '儲存',
+        cancelButtonText: '取消'
+      }))
+    } catch { return }
+    try {
+      await updateDisplayName(value)
+      ElMessage.success(String(value || '').trim() ? '名稱已更新' : '已改回顯示信箱')
+    } catch (e) {
+      ElMessage.error('更改失敗：' + e.message)
+    }
+  } else if (cmd === 'logout') {
     await signOut()
     router.push('/login')
   } else if (cmd === 'reset') {
