@@ -1,250 +1,389 @@
 <template>
-  <div class="dash">
-    <!-- 標題與上傳 -->
-    <div class="page-card head">
-      <div>
-        <h1>腕動儀儀表板</h1>
-        <p class="muted">每個工作表是一組（例如 LLD、MOHWB）。</p>
+  <div class="rpt">
+    <!-- ================= HERO ================= -->
+    <section class="hero">
+      <div class="hero-top">
+        <div class="hero-text">
+          <div class="hero-kicker">Actigraphy · Sleep, Circadian Rhythm &amp; Physical Activity</div>
+          <h1>腕動儀睡眠與活動分析儀表板</h1>
+          <p v-if="shown.length" class="hero-sub">
+            針對
+            <template v-for="(ds, i) in shown" :key="ds.name"><strong>{{ ds.name }}</strong>（N = {{ ds.best.length }}）{{ i < shown.length - 1 ? '、' : '' }}</template>
+            共 <strong>{{ totalN }} 位受試者</strong>、<strong>{{ totalRows }} 筆量測</strong>，比較 17 項 GGIR 指標（睡眠、晝夜節律、光照暴露、中高強度身體活動）的組間差異、前後測變化與指標間相關。
+          </p>
+          <p v-else class="hero-sub">每個工作表是一組（例如 LLD、MOHWB）。上傳 GGIR 分析結果 Excel 後，這裡會自動產生統計報告與圖表。</p>
+        </div>
+        <div class="hero-actions">
+          <el-upload :auto-upload="false" :show-file-list="false" accept=".xlsx,.xls" multiple :on-change="onPickFile">
+            <button class="hbtn primary" :disabled="parsing"><el-icon><Upload /></el-icon>{{ parsing ? '讀取中…' : '上傳 Excel' }}</button>
+          </el-upload>
+          <button v-if="datasets.length" class="hbtn" :disabled="downloadingTable" @click="downloadCurrentTable"><el-icon><Download /></el-icon>下載當前表格</button>
+          <button v-if="datasets.length" class="hbtn danger" @click="clearAll"><el-icon><Delete /></el-icon>清除資料</button>
+        </div>
       </div>
-      <div class="head-actions">
-        <el-upload :auto-upload="false" :show-file-list="false" accept=".xlsx,.xls" multiple :on-change="onPickFile">
-          <el-button type="success" :icon="Upload" :loading="parsing">上傳 Excel</el-button>
-        </el-upload>
-        <el-button v-if="datasets.length" :icon="Download" :loading="downloadingTable" @click="downloadCurrentTable">下載當前表格</el-button>
-        <el-button v-if="datasets.length" type="danger" plain :icon="Delete" @click="clearAll">清除資料</el-button>
+      <div v-if="shown.length" class="hero-meta">
+        <span v-for="ds in shown" :key="ds.name" class="hero-pill"><i class="dot" :style="{ background: colorOf(ds) }" />{{ ds.name }}：N = {{ ds.best.length }}・{{ ds.rows.length }} 筆量測</span>
+        <span class="hero-pill">量測期間：{{ overallRange }}</span>
+        <span class="hero-pill">統計：Welch t・成對 t・Spearman ρ</span>
       </div>
-    </div>
+    </section>
 
-    <div v-if="loadingData" v-loading="true" class="page-card empty" />
-    <div v-else-if="!datasets.length" class="page-card empty">
-      <el-empty description="還沒有資料。請上傳腕動儀分析結果 Excel（可一次選多個檔案）。" />
+    <div v-if="loadingData" v-loading="true" class="card empty" />
+    <div v-else-if="!datasets.length" class="card empty">
+      <el-empty description="還沒有資料。請按右上角「上傳 Excel」（可一次選多個檔案）。" />
     </div>
 
     <template v-else>
-      <!-- 篩選 -->
-      <div class="page-card filters">
-        <div class="filter">
-          <span class="flabel">資料組</span>
-          <el-checkbox-group v-model="selected">
-            <el-checkbox v-for="ds in datasets" :key="ds.name" :value="ds.name">
-              <span class="swatch" :style="{ background: colorOf(ds) }" />{{ ds.name }}
-            </el-checkbox>
-          </el-checkbox-group>
-        </div>
-        <div class="filter right">
+      <!-- ================= 導覽列（資料組、區段、解析度） ================= -->
+      <div class="navbar">
+        <div class="nav-groups">
+          <span class="nav-label">資料組</span>
+          <button v-for="ds in datasets" :key="ds.name" class="chip" :class="{ on: selected.includes(ds.name) }"
+            :style="selected.includes(ds.name) ? { background: bgOf(ds), color: colorOf(ds), borderColor: colorOf(ds) } : {}" @click="toggleGroup(ds.name)">
+            <i class="dot" :style="{ background: colorOf(ds) }" />{{ ds.name }}
+          </button>
           <el-dropdown trigger="click" @command="removeDataset">
-            <el-button size="small" text>移除單一資料組 <el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+            <button class="chip ghost">移除<el-icon class="el-icon--right"><ArrowDown /></el-icon></button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item v-for="ds in datasets" :key="ds.name" :command="ds.name">{{ ds.name }}（{{ ds.file }}）</el-dropdown-item>
+                <el-dropdown-item v-for="ds in datasets" :key="ds.name" :command="ds.name">移除 {{ ds.name }}</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
         </div>
+        <nav class="nav-links">
+          <a v-for="[id, text] in SECTIONS" :key="id" @click="scrollTo(id)">{{ text }}</a>
+        </nav>
+        <el-input v-model="dpiText" size="small" class="dpi-input" :placeholder="String(EXPORT_DPI)" clearable title="所有 PNG 下載的解析度；不填＝ 500 dpi">
+          <template #prepend>PNG</template>
+          <template #append>dpi</template>
+        </el-input>
       </div>
 
-      <!-- 各組摘要 -->
-      <div class="tiles">
-        <div v-for="ds in shown" :key="ds.name" class="page-card tile">
-          <div class="tile-name"><span class="swatch" :style="{ background: colorOf(ds) }" />{{ ds.name }}</div>
-          <div class="tile-grid">
-            <div><div class="tile-value">{{ ds.best.length }}</div><div class="muted">分析人數</div></div>
-            <div><div class="tile-value">{{ ds.rows.length }}</div><div class="muted">量測筆數</div></div>
-            <div><div class="tile-value">{{ pairCount(ds) }}</div><div class="muted">有前後測的人數</div></div>
-            <div class="wide"><div class="tile-range">{{ dateRange(ds.rows) }}</div><div class="muted">量測期間</div></div>
+      <!-- ================= KPI ================= -->
+      <div class="kpi-grid">
+        <div v-for="k in kpis" :key="k.label" class="kpi-card">
+          <div class="kpi-label">{{ k.label }}</div>
+          <div class="kpi-val">{{ k.val }}</div>
+          <div class="kpi-sub">{{ k.sub }}</div>
+        </div>
+      </div>
+
+      <!-- ================= 1. 資料概況 ================= -->
+      <section id="sec-overview" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">1</span>資料概況與品質稽核</h2>
+            <p class="section-desc">各組樣本、量測期間與前後測人數；分析前先揭露缺值與資料限制</p>
           </div>
-          <div v-if="emptyCount(ds)" class="muted note">{{ emptyCount(ds) }} 筆量測完全沒有數值（退出或沒資料），不列入分析</div>
         </div>
-      </div>
-
-      <!-- 描述性統計 -->
-      <div class="page-card">
-        <div class="sec-head">
-          <h3 class="sec">描述性統計</h3>
-          <div class="spacer" />
-          <el-button size="small" :icon="Document" :loading="exportingDoc === 'current'" @click="exportDocx('current')">匯出當前表格</el-button>
-          <el-button size="small" type="primary" plain :icon="Document" :loading="exportingDoc === 'paper'" @click="exportDocx('paper')">匯出論文格式</el-button>
-        </div>
-        <p class="muted sec-note">每位受試者只取一次量測：缺值最少的一次；一樣多時取量測天數較長的一次。</p>
-        <el-table :data="descRows" size="small" border class="stat-table">
-          <el-table-column label="指標" fixed width="200">
-            <template #default="{ row }"><MetricName :m="row.metric" /></template>
-          </el-table-column>
-          <el-table-column v-for="ds in shown" :key="ds.name" :label="ds.name" align="center">
-            <el-table-column label="N" width="56" align="right">
-              <template #default="{ row }"><span class="num">{{ row.stats[ds.name]?.n || '—' }}</span></template>
-            </el-table-column>
-            <el-table-column label="平均 ± SD" min-width="130" align="right">
-              <template #default="{ row }"><span class="num">{{ meanSd(row.stats[ds.name], row.metric.digits) }}</span></template>
-            </el-table-column>
-            <el-table-column label="中位數 [Q1–Q3]" min-width="160" align="right">
-              <template #default="{ row }"><span class="num">{{ medIqr(row.stats[ds.name], row.metric.digits) }}</span></template>
-            </el-table-column>
-            <el-table-column label="最小–最大" min-width="120" align="right">
-              <template #default="{ row }"><span class="num">{{ minMax(row.stats[ds.name], row.metric.digits) }}</span></template>
-            </el-table-column>
-          </el-table-column>
-        </el-table>
-      </div>
-
-      <!-- t 檢定 -->
-      <div class="page-card">
-        <h3 class="sec">t 檢定</h3>
-        <el-tabs v-model="testTab">
-          <el-tab-pane label="組間比較（Welch 獨立樣本 t 檢定）" name="group">
-            <div v-if="shown.length < 2" class="muted pad">請至少勾選兩個資料組。</div>
-            <template v-else>
-              <div class="pick">
-                <el-select v-model="groupA" size="small" style="width: 130px"><el-option v-for="ds in shown" :key="ds.name" :label="ds.name" :value="ds.name" /></el-select>
-                <span>vs</span>
-                <el-select v-model="groupB" size="small" style="width: 130px"><el-option v-for="ds in shown" :key="ds.name" :label="ds.name" :value="ds.name" /></el-select>
-                <span class="muted">每人取一次量測；不假設兩組變異數相等。差異 = {{ groupA }} − {{ groupB }}</span>
-              </div>
-              <el-table :data="welchRows" size="small" border class="stat-table">
-                <el-table-column label="指標" fixed width="200">
-                  <template #default="{ row }"><MetricName :m="row.metric" /></template>
-                </el-table-column>
-                <el-table-column :label="`${groupA} 平均 ± SD (n)`" min-width="150" align="right">
-                  <template #default="{ row }"><span class="num">{{ row.r ? `${fx(row.r.m1, row.d)} ± ${fx(row.r.sd1, row.d)} (${row.r.n1})` : '—' }}</span></template>
-                </el-table-column>
-                <el-table-column :label="`${groupB} 平均 ± SD (n)`" min-width="150" align="right">
-                  <template #default="{ row }"><span class="num">{{ row.r ? `${fx(row.r.m2, row.d)} ± ${fx(row.r.sd2, row.d)} (${row.r.n2})` : '—' }}</span></template>
-                </el-table-column>
-                <el-table-column label="差異 [95% CI]" min-width="170" align="right">
-                  <template #default="{ row }"><span class="num">{{ row.r ? `${fx(row.r.diff, row.d)} [${fx(row.r.ciLow, row.d)}, ${fx(row.r.ciHigh, row.d)}]` : '—' }}</span></template>
-                </el-table-column>
-                <el-table-column label="t" width="76" align="right">
-                  <template #default="{ row }"><span class="num">{{ row.r ? row.r.t.toFixed(2) : '—' }}</span></template>
-                </el-table-column>
-                <el-table-column label="df" width="64" align="right">
-                  <template #default="{ row }"><span class="num">{{ row.r ? row.r.df.toFixed(1) : '—' }}</span></template>
-                </el-table-column>
-                <el-table-column label="p" width="72" align="right">
-                  <template #default="{ row }"><span class="num" :class="{ sig: row.r && row.r.p < 0.05 }">{{ row.r ? fmtP(row.r.p) : '—' }}</span></template>
-                </el-table-column>
-                <el-table-column label="Cohen's d" width="88" align="right">
-                  <template #default="{ row }"><span class="num">{{ row.r ? row.r.d.toFixed(2) : '—' }}</span></template>
-                </el-table-column>
-              </el-table>
-            </template>
-          </el-tab-pane>
-
-          <el-tab-pane label="前後測比較（成對 t 檢定）" name="paired">
-            <div class="pick">
-              <el-radio-group v-model="pairedGroup" size="small">
-                <el-radio-button v-for="ds in shown" :key="ds.name" :value="ds.name">{{ ds.name }}</el-radio-button>
-              </el-radio-group>
-              <span class="muted">只用有第 1 次與第 2 次量測的人。差異 = 第 2 次 − 第 1 次</span>
+        <div class="grid-2">
+          <div class="card">
+            <h3 class="card-title">資料組總覽</h3>
+            <p class="card-sub">分析人數 = 每人取一次量測後的人數；量測筆數含同一人的多次量測</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>組別</th><th class="num">分析人數</th><th class="num">量測筆數</th><th class="num">前後測</th><th>量測期間</th><th class="num">指標</th></tr></thead>
+                <tbody>
+                  <tr v-for="ds in shown" :key="ds.name">
+                    <td><span class="badge" :style="{ background: bgOf(ds), color: colorOf(ds) }">{{ ds.name }}</span></td>
+                    <td class="num"><strong>{{ ds.best.length }}</strong></td>
+                    <td class="num">{{ ds.rows.length }}</td>
+                    <td class="num">{{ pairCount(ds) }}</td>
+                    <td>{{ dateRange(ds.rows) }}</td>
+                    <td class="num">{{ ds.found.length }} / {{ METRICS.length }}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
-            <el-alert v-if="pairedDs && pairCount(pairedDs) < 5" type="warning" :closable="false" show-icon class="mb"
-              :title="`${pairedDs.name} 只有 ${pairCount(pairedDs)} 人有前後測，成對 t 檢定結果不具參考價值。`" />
-            <el-table :data="pairedRows" size="small" border class="stat-table">
-              <el-table-column label="指標" fixed width="200">
-                <template #default="{ row }"><MetricName :m="row.metric" /></template>
-              </el-table-column>
-              <el-table-column label="n" width="56" align="right">
-                <template #default="{ row }"><span class="num">{{ row.r?.n ?? row.n ?? '—' }}</span></template>
-              </el-table-column>
-              <el-table-column label="第 1 次 平均 ± SD" min-width="140" align="right">
-                <template #default="{ row }"><span class="num">{{ row.r ? `${fx(row.r.m1, row.d)} ± ${fx(row.r.sd1, row.d)}` : '—' }}</span></template>
-              </el-table-column>
-              <el-table-column label="第 2 次 平均 ± SD" min-width="140" align="right">
-                <template #default="{ row }"><span class="num">{{ row.r ? `${fx(row.r.m2, row.d)} ± ${fx(row.r.sd2, row.d)}` : '—' }}</span></template>
-              </el-table-column>
-              <el-table-column label="差異 [95% CI]" min-width="170" align="right">
-                <template #default="{ row }"><span class="num">{{ row.r ? `${fx(row.r.diff, row.d)} [${fx(row.r.ciLow, row.d)}, ${fx(row.r.ciHigh, row.d)}]` : '—' }}</span></template>
-              </el-table-column>
-              <el-table-column label="t" width="76" align="right">
-                <template #default="{ row }"><span class="num">{{ row.r ? row.r.t.toFixed(2) : '—' }}</span></template>
-              </el-table-column>
-              <el-table-column label="df" width="56" align="right">
-                <template #default="{ row }"><span class="num">{{ row.r ? row.r.df : '—' }}</span></template>
-              </el-table-column>
-              <el-table-column label="p" width="72" align="right">
-                <template #default="{ row }"><span class="num" :class="{ sig: row.r && row.r.p < 0.05 }">{{ row.r ? fmtP(row.r.p) : '—' }}</span></template>
-              </el-table-column>
-              <el-table-column label="dz" width="70" align="right">
-                <template #default="{ row }"><span class="num">{{ row.r ? row.r.dz.toFixed(2) : '—' }}</span></template>
-              </el-table-column>
-            </el-table>
-          </el-tab-pane>
-        </el-tabs>
-        <p class="muted foot">p &lt; .05 以粗體表示。17 個指標各自檢定，未做多重比較校正。</p>
-      </div>
+          </div>
+          <div class="card">
+            <h3 class="card-title">資料品質稽核</h3>
+            <p class="card-sub">需要在解讀結果時一併說明的資料特徵</p>
+            <div v-for="(q, i) in qualityNotes" :key="i" class="callout" :class="q.tone"><strong>{{ q.group }}：</strong>{{ q.text }}</div>
+          </div>
+        </div>
+      </section>
 
-      <!-- 圖表 -->
-      <div class="page-card chart-card">
-        <div class="chart-head">
-          <el-radio-group v-model="figTab">
-            <el-radio-button value="box">組間比較（箱形圖）</el-radio-button>
-            <el-radio-button value="paired">前後測（配對圖）</el-radio-button>
-            <el-radio-button value="trend">時間趨勢</el-radio-button>
-          </el-radio-group>
-          <el-radio-group v-if="figTab === 'paired'" v-model="pairedGroup" size="small">
-            <el-radio-button v-for="ds in shown" :key="ds.name" :value="ds.name">{{ ds.name }}</el-radio-button>
-          </el-radio-group>
-          <el-radio-group v-if="figTab === 'trend'" v-model="unit" size="small">
-            <el-radio-button value="day">日</el-radio-button>
-            <el-radio-button value="week">週</el-radio-button>
-            <el-radio-button value="month">月</el-radio-button>
-          </el-radio-group>
-          <div class="spacer" />
-          <el-input v-model="dpiText" size="small" class="dpi-input" :placeholder="String(EXPORT_DPI)" clearable title="下載 PNG 的解析度；不填＝ 500 dpi">
-            <template #prepend>解析度</template>
-            <template #append>dpi</template>
-          </el-input>
-          <el-dropdown trigger="click" max-height="420px" @command="download">
-            <el-button size="small" type="primary" plain :icon="Download" :loading="exporting">
-              下載 PNG<el-icon class="el-icon--right"><ArrowDown /></el-icon>
-            </el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="all"><b>全部指標（一張圖）</b></el-dropdown-item>
-                <el-dropdown-item command="each"><b>全部指標（每個指標各一張）</b></el-dropdown-item>
-                <el-dropdown-item v-for="(m, i) in METRICS" :key="m.key" :command="m.key" :divided="i === 0">{{ panelTitle(m) }}</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+      <!-- ================= 2. 組間比較 ================= -->
+      <section id="sec-group" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">2</span>組間比較</h2>
+            <p class="section-desc">每人取一次量測；Welch 獨立樣本 t 檢定（不假設變異數相等），效果量為 Cohen's d</p>
+          </div>
+          <div v-if="shown.length >= 2" class="seg">
+            <el-select v-model="groupA" size="small" style="width: 110px"><el-option v-for="ds in shown" :key="ds.name" :label="ds.name" :value="ds.name" /></el-select>
+            <span class="vs">vs</span>
+            <el-select v-model="groupB" size="small" style="width: 110px"><el-option v-for="ds in shown" :key="ds.name" :label="ds.name" :value="ds.name" /></el-select>
+          </div>
         </div>
 
-        <GroupBoxChart v-if="figTab === 'box'" ref="chartRef" title="組間比較"
-          :subtitle="`每人取一次量測｜右上角為 Welch t 檢定 p 值（${groupA} vs ${groupB}）`" :panels="boxPanels" :legend="legend" />
-        <PairedChart v-else-if="figTab === 'paired' && pairedDs" ref="chartRef" :title="`前後測比較｜${pairedDs.name}`"
-          subtitle="細線：每位受試者　粗線：平均｜右上角為成對 t 檢定 p 值" :panels="pairedPanels" :color="colorOf(pairedDs)" :group-name="pairedDs.name" />
-        <SmallMultiplesChart v-else-if="figTab === 'trend'" ref="chartRef" title="時間趨勢"
-          :subtitle="`依量測開始日期${UNIT_TEXT[unit]}平均｜全部量測`" :panels="trendPanels" :legend="legend" :unit="unit" />
-      </div>
-
-      <!-- 平均折線圖（儀表板最下方） -->
-      <div class="page-card chart-card">
-        <div class="chart-head">
-          <h3 class="sec inline">平均折線圖</h3>
-          <el-radio-group v-model="errType" size="small">
-            <el-radio-button value="SE">± SE</el-radio-button>
-            <el-radio-button value="SD">± SD</el-radio-button>
-            <el-radio-button value="CI">95% CI</el-radio-button>
-          </el-radio-group>
-          <div class="spacer" />
-          <el-input v-model="dpiText" size="small" class="dpi-input" :placeholder="String(EXPORT_DPI)" clearable title="下載 PNG 的解析度；不填＝ 500 dpi">
-            <template #prepend>解析度</template>
-            <template #append>dpi</template>
-          </el-input>
-          <el-dropdown trigger="click" max-height="420px" @command="(c) => download(c, 'line')">
-            <el-button size="small" type="primary" plain :icon="Download" :loading="exporting">
-              下載 PNG<el-icon class="el-icon--right"><ArrowDown /></el-icon>
-            </el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="all"><b>全部指標（一張圖）</b></el-dropdown-item>
-                <el-dropdown-item command="each"><b>全部指標（每個指標各一張）</b></el-dropdown-item>
-                <el-dropdown-item v-for="(m, i) in METRICS" :key="m.key" :command="m.key" :divided="i === 0">{{ panelTitle(m) }}</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Table 1：腕動儀指標描述性統計與組間比較</h3>
+              <p class="card-sub">平均 ± SD 與中位數 [Q1–Q3]；p 與 d 為 {{ groupA }} vs {{ groupB }}（d &gt; 0 表示 {{ groupA }} 較高）</p>
+            </div>
+            <div class="card-tools">
+              <el-button size="small" :icon="Document" :loading="exportingDoc === 'current'" @click="exportDocx('current')">匯出當前表格</el-button>
+              <el-button size="small" type="primary" plain :icon="Document" :loading="exportingDoc === 'paper'" @click="exportDocx('paper')">匯出論文格式</el-button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="t1">
+              <thead>
+                <tr>
+                  <th rowspan="2">指標</th>
+                  <th v-for="ds in shown" :key="ds.name" colspan="2" class="center" :style="{ color: colorOf(ds) }">{{ ds.name }}（N = {{ ds.best.length }}）</th>
+                  <th rowspan="2" class="num">p</th>
+                  <th rowspan="2" class="num">Cohen's d</th>
+                </tr>
+                <tr>
+                  <template v-for="ds in shown" :key="ds.name"><th class="num">平均 ± SD</th><th class="num">中位數 [Q1–Q3]</th></template>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="sec in table1" :key="sec.title">
+                  <tr class="row-group-head"><td :colspan="3 + shown.length * 2">{{ sec.title }}</td></tr>
+                  <tr v-for="row in sec.rows" :key="row.metric.key">
+                    <td><strong>{{ row.metric.label }}</strong><span v-if="row.metric.unit" class="unit">（{{ row.metric.unit }}）</span></td>
+                    <template v-for="ds in shown" :key="ds.name">
+                      <td class="num">{{ t1Mean(row.stats[ds.name], row.metric.digits, ds) }}</td>
+                      <td class="num">{{ medIqr(row.stats[ds.name], row.metric.digits) }}</td>
+                    </template>
+                    <td class="num"><span class="badge" :class="pBadge(row.welch?.p).cls">{{ pBadge(row.welch?.p).text }}</span></td>
+                    <td class="num">{{ row.welch ? row.welch.d.toFixed(2) : '—' }}</td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <details class="more">
+            <summary>Welch t 檢定完整結果（差異 95% CI、t、df）</summary>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>指標</th><th class="num">{{ groupA }} 平均 ± SD (n)</th><th class="num">{{ groupB }} 平均 ± SD (n)</th><th class="num">差異 [95% CI]</th><th class="num">t</th><th class="num">df</th><th class="num">p</th><th class="num">d</th></tr></thead>
+                <tbody>
+                  <tr v-for="row in welchRows" :key="row.metric.key">
+                    <td><strong>{{ row.metric.label }}</strong></td>
+                    <template v-if="row.r">
+                      <td class="num">{{ fx(row.r.m1, row.d) }} ± {{ fx(row.r.sd1, row.d) }} ({{ row.r.n1 }})</td>
+                      <td class="num">{{ fx(row.r.m2, row.d) }} ± {{ fx(row.r.sd2, row.d) }} ({{ row.r.n2 }})</td>
+                      <td class="num">{{ fx(row.r.diff, row.d) }} [{{ fx(row.r.ciLow, row.d) }}, {{ fx(row.r.ciHigh, row.d) }}]</td>
+                      <td class="num">{{ row.r.t.toFixed(2) }}</td>
+                      <td class="num">{{ row.r.df.toFixed(1) }}</td>
+                      <td class="num"><span class="badge" :class="pBadge(row.r.p).cls">{{ pBadge(row.r.p).text }}</span></td>
+                      <td class="num">{{ row.r.d.toFixed(2) }}</td>
+                    </template>
+                    <td v-else colspan="7" class="muted">資料不足</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
         </div>
-        <MeanLineChart ref="lineRef" title="平均折線圖"
-          :subtitle="`平均 ${ERR_TEXT[errType]}｜各次量測的所有可用資料`" :panels="linePanels" :legend="legend" :err-label="ERR_TEXT[errType].replace('± ', '')" />
-      </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">組間效果量森林圖（Cohen's d，95% CI）</h3>
+                <p class="card-sub">{{ groupA }} − {{ groupB }}；玫瑰色為 p &lt; .05，滑鼠移到方塊可看完整檢定結果</p>
+              </div>
+              <button class="png" @click="exportSvg(forestGroupRef, `組間森林圖_${groupA}_vs_${groupB}`)">PNG</button>
+            </div>
+            <ForestPlot ref="forestGroupRef" :rows="forestGroup" x-label="Cohen's d（標準化平均差）" :left-hint="`${groupB} 較高`" :right-hint="`${groupA} 較高`" />
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">盒鬚圖與受試者散佈點（Boxplot + Beeswarm）</h3>
+                <p class="card-sub">每個點是一位受試者；粗線＝中位數、菱形＝平均</p>
+              </div>
+              <div class="card-tools">
+                <el-select v-model="boxMetric" size="small" filterable style="width: 170px">
+                  <el-option v-for="m in METRICS" :key="m.key" :label="panelTitle(m)" :value="m.key" />
+                </el-select>
+                <button class="png" @click="exportSvg(boxSwarmRef, `盒鬚圖_${metricByKey[boxMetric].label}`)">PNG</button>
+              </div>
+            </div>
+            <BoxSwarm ref="boxSwarmRef" :groups="boxGroups" :label="metricByKey[boxMetric].label" :unit="metricByKey[boxMetric].unit"
+              :digits="metricByKey[boxMetric].digits" :p-text="pLabel(boxWelch, 'Welch')" :p-sig="!!boxWelch && boxWelch.p < 0.05" />
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 3. 前後測 ================= -->
+      <section id="sec-paired" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">3</span>前後測變化</h2>
+            <p class="section-desc">同一受試者第 1 次與第 2 次量測（編號尾碼 A）的成對 t 檢定，效果量為 dz</p>
+          </div>
+          <div class="seg-control">
+            <button v-for="ds in shown" :key="ds.name" class="seg-btn" :class="{ active: pairedGroup === ds.name }" @click="pairedGroup = ds.name">
+              {{ ds.name }}（{{ pairCount(ds) }} 人）
+            </button>
+          </div>
+        </div>
+        <div v-if="pairedDs && pairCount(pairedDs) < 5" class="callout rose">
+          <strong>{{ pairedDs.name }} 只有 {{ pairCount(pairedDs) }} 人有前後測：</strong>成對 t 檢定的結果不具參考價值，僅供瀏覽。
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">前後測效果量森林圖（dz，95% CI）</h3>
+                <p class="card-sub">第 2 次 − 第 1 次；玫瑰色為 p &lt; .05</p>
+              </div>
+              <button class="png" @click="exportSvg(forestPairedRef, `前後測森林圖_${pairedGroup}`)">PNG</button>
+            </div>
+            <ForestPlot ref="forestPairedRef" :rows="forestPaired" x-label="dz（變化量 / 變化量標準差）" left-hint="第 2 次較低" right-hint="第 2 次較高" />
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">個別受試者前後測變化（Slope Plot）</h3>
+                <p class="card-sub">上升＝組別顏色、下降＝灰；粗黑線＝平均</p>
+              </div>
+              <div class="card-tools">
+                <el-select v-model="slopeMetric" size="small" filterable style="width: 170px">
+                  <el-option v-for="m in METRICS" :key="m.key" :label="panelTitle(m)" :value="m.key" />
+                </el-select>
+                <button class="png" @click="exportSvg(slopeRef, `配對斜線圖_${pairedGroup}_${metricByKey[slopeMetric].label}`)">PNG</button>
+              </div>
+            </div>
+            <PairedSlope ref="slopeRef" :pairs="slopeRow?.pairs || []" :color="pairedDs ? colorOf(pairedDs) : '#4f46e5'" :label="metricByKey[slopeMetric].label"
+              :unit="metricByKey[slopeMetric].unit" :digits="metricByKey[slopeMetric].digits" :p-text="pLabel(slopeRow?.r, '成對 t')" :p-sig="!!slopeRow?.r && slopeRow.r.p < 0.05" />
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">成對 t 檢定結果（{{ pairedGroup }}）</h3>
+          <p class="card-sub">差異 = 第 2 次 − 第 1 次</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>指標</th><th class="num">n</th><th class="num">第 1 次 平均 ± SD</th><th class="num">第 2 次 平均 ± SD</th><th class="num">差異 [95% CI]</th><th class="num">t</th><th class="num">df</th><th class="num">p</th><th class="num">dz</th></tr></thead>
+              <tbody>
+                <tr v-for="row in pairedRows" :key="row.metric.key">
+                  <td><strong>{{ row.metric.label }}</strong><span v-if="row.metric.unit" class="unit">（{{ row.metric.unit }}）</span></td>
+                  <td class="num">{{ row.n }}</td>
+                  <template v-if="row.r">
+                    <td class="num">{{ fx(row.r.m1, row.d) }} ± {{ fx(row.r.sd1, row.d) }}</td>
+                    <td class="num">{{ fx(row.r.m2, row.d) }} ± {{ fx(row.r.sd2, row.d) }}</td>
+                    <td class="num">{{ fx(row.r.diff, row.d) }} [{{ fx(row.r.ciLow, row.d) }}, {{ fx(row.r.ciHigh, row.d) }}]</td>
+                    <td class="num">{{ row.r.t.toFixed(2) }}</td>
+                    <td class="num">{{ row.r.df }}</td>
+                    <td class="num"><span class="badge" :class="pBadge(row.r.p).cls">{{ pBadge(row.r.p).text }}</span></td>
+                    <td class="num">{{ row.r.dz.toFixed(2) }}</td>
+                  </template>
+                  <td v-else colspan="7" class="muted">配對人數不足</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 4. 指標相關 ================= -->
+      <section id="sec-corr" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">4</span>指標間相關</h2>
+            <p class="section-desc">勾選組別合併（每人一次量測，n = {{ corr.n }}）的 Spearman 等級相關；只用兩個指標都有值的人</p>
+          </div>
+        </div>
+        <div class="grid-heat">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">{{ corr.labels.length }} 項指標相關矩陣（Spearman ρ Heatmap）</h3>
+                <p class="card-sub">靛藍＝正相關、玫瑰＝負相關；顏色越深相關越強，粗體為 p &lt; .05</p>
+              </div>
+              <button class="png" @click="exportSvg(heatRef, '指標相關熱圖')">PNG</button>
+            </div>
+            <div class="svg-box"><CorrHeatmap ref="heatRef" :labels="corr.labels" :cells="corr.cells" /></div>
+          </div>
+          <div class="card">
+            <h3 class="card-title">相關最強的 5 組</h3>
+            <p class="card-sub">依 |ρ| 排序（同一類指標本來就高度相關，例如 SPT 與 Sleep in SPT）</p>
+            <table>
+              <thead><tr><th>指標</th><th class="num">ρ</th><th class="num">p</th></tr></thead>
+              <tbody>
+                <tr v-for="c in topCorr" :key="c.a + c.b">
+                  <td>{{ c.a }} × {{ c.b }}</td>
+                  <td class="num"><strong :style="{ color: c.rho >= 0 ? '#4f46e5' : '#be123c' }">{{ c.rho.toFixed(2) }}</strong></td>
+                  <td class="num"><span class="badge" :class="pBadge(c.p).cls">{{ pBadge(c.p).text }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 5. 論文圖表（多指標小圖） ================= -->
+      <section id="sec-figs" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">5</span>論文圖表輸出</h2>
+            <p class="section-desc">17 個指標排成一張圖，可下載全部指標一張、每個指標各一張或單一指標（解析度依上方 PNG dpi）</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="chart-head">
+            <div class="seg-control">
+              <button v-for="[v, t] in [['box', '組間比較（箱形圖）'], ['paired', '前後測（配對圖）'], ['trend', '時間趨勢']]" :key="v" class="seg-btn" :class="{ active: figTab === v }" @click="figTab = v">{{ t }}</button>
+            </div>
+            <div v-if="figTab === 'paired'" class="seg-control">
+              <button v-for="ds in shown" :key="ds.name" class="seg-btn" :class="{ active: pairedGroup === ds.name }" @click="pairedGroup = ds.name">{{ ds.name }}</button>
+            </div>
+            <div v-if="figTab === 'trend'" class="seg-control">
+              <button v-for="[v, t] in [['day', '日'], ['week', '週'], ['month', '月']]" :key="v" class="seg-btn" :class="{ active: unit === v }" @click="unit = v">{{ t }}</button>
+            </div>
+            <div class="spacer" />
+            <el-dropdown trigger="click" max-height="420px" @command="download">
+              <el-button size="small" type="primary" plain :icon="Download" :loading="exporting">下載 PNG<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="all"><b>全部指標（一張圖）</b></el-dropdown-item>
+                  <el-dropdown-item command="each"><b>全部指標（每個指標各一張）</b></el-dropdown-item>
+                  <el-dropdown-item v-for="(m, i) in METRICS" :key="m.key" :command="m.key" :divided="i === 0">{{ panelTitle(m) }}</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+          <GroupBoxChart v-if="figTab === 'box'" ref="chartRef" title="組間比較"
+            :subtitle="`每人取一次量測｜右上角為 Welch t 檢定 p 值（${groupA} vs ${groupB}）`" :panels="boxPanels" :legend="legend" />
+          <PairedChart v-else-if="figTab === 'paired' && pairedDs" ref="chartRef" :title="`前後測比較｜${pairedDs.name}`"
+            subtitle="細線：每位受試者　粗線：平均｜右上角為成對 t 檢定 p 值" :panels="pairedPanels" :color="colorOf(pairedDs)" :group-name="pairedDs.name" />
+          <SmallMultiplesChart v-else-if="figTab === 'trend'" ref="chartRef" title="時間趨勢"
+            :subtitle="`依量測開始日期${UNIT_TEXT[unit]}平均｜全部量測`" :panels="trendPanels" :legend="legend" :unit="unit" />
+        </div>
+
+        <div class="card">
+          <div class="chart-head">
+            <h3 class="card-title inline">平均折線圖</h3>
+            <div class="seg-control">
+              <button v-for="v in ['SE', 'SD', 'CI']" :key="v" class="seg-btn" :class="{ active: errType === v }" @click="errType = v">{{ ERR_TEXT[v] }}</button>
+            </div>
+            <div class="spacer" />
+            <el-dropdown trigger="click" max-height="420px" @command="(c) => download(c, 'line')">
+              <el-button size="small" type="primary" plain :icon="Download" :loading="exporting">下載 PNG<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="all"><b>全部指標（一張圖）</b></el-dropdown-item>
+                  <el-dropdown-item command="each"><b>全部指標（每個指標各一張）</b></el-dropdown-item>
+                  <el-dropdown-item v-for="(m, i) in METRICS" :key="m.key" :command="m.key" :divided="i === 0">{{ panelTitle(m) }}</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+          <MeanLineChart ref="lineRef" title="平均折線圖"
+            :subtitle="`平均 ${ERR_TEXT[errType]}｜各次量測的所有可用資料`" :panels="linePanels" :legend="legend" :err-label="ERR_TEXT[errType].replace('± ', '')" />
+        </div>
+      </section>
     </template>
   </div>
 </template>
@@ -257,6 +396,13 @@ import SmallMultiplesChart from '@/components/SmallMultiplesChart.vue'
 import GroupBoxChart from '@/components/GroupBoxChart.vue'
 import PairedChart from '@/components/PairedChart.vue'
 import MeanLineChart from '@/components/MeanLineChart.vue'
+import ForestPlot from '@/components/report/ForestPlot.vue'
+import BoxSwarm from '@/components/report/BoxSwarm.vue'
+import PairedSlope from '@/components/report/PairedSlope.vue'
+import CorrHeatmap from '@/components/report/CorrHeatmap.vue'
+import { spearman } from '@/lib/corr'
+import { svgToPng } from '@/lib/svgPng'
+import { esc } from '@/lib/svgTip'
 import { DPI_MAX, DPI_MIN, EXPORT_DPI } from '@/composables/useSmallMultiples'
 import { METRICS, bestPerSubject, describe, pairsOf, subjectOf, trendOf } from '@/lib/watchStats'
 import { fmtP, pairedTTest, tCritical, welchTTest } from '@/lib/ttest'
@@ -356,7 +502,11 @@ const errType = ref('SE')
 const exporting = ref(false)
 const ERR_TEXT = { SE: '± SE', SD: '± SD', CI: '± 95% CI' }
 
-const colorOf = (ds) => PALETTE[ds.slot % PALETTE.length]
+// 組別固定配色（與多重用藥報告一致）：MOHWB 青綠、LLD 靛藍、AD 玫瑰；其他組別依色槽
+const GROUP_COLOR = { MOHWB: '#0d9488', LLD: '#4f46e5', AD: '#be123c' }
+const GROUP_BG = { MOHWB: '#ccfbf1', LLD: '#e0e7ff', AD: '#ffe4e6' }
+const colorOf = (ds) => GROUP_COLOR[String(ds.name).toUpperCase()] || PALETTE[ds.slot % PALETTE.length]
+const bgOf = (ds) => GROUP_BG[String(ds.name).toUpperCase()] || '#f1f5f9'
 
 /** 勾選的資料組；best = 每人取最好的一次 */
 const shown = computed(() =>
@@ -435,6 +585,159 @@ const pairedRows = computed(() =>
 // ---------- 圖表 ----------
 const panelTitle = (m) => (m.unit ? `${m.label}（${m.unit}）` : m.label)
 const pNote = (r) => (r ? `p ${r.p < 0.001 ? '< .001' : '= ' + r.p.toFixed(3)}` : '')
+
+// ================= 報告式儀表板（SVG 圖表） =================
+
+/** 指標分組（Table 1 的分組標題） */
+const METRIC_SECTIONS = [
+  ['睡眠', ['SPT', 'Sleep_in_SPT', 'SE', 'WASO', 'SRI']],
+  ['活動量與晝夜節律', ['ENMO', 'M5', 'L5', 'IS', 'IV']],
+  ['光照暴露', ['LUX_MEAN_1000', 'LUX_MEAN_2500', 'LUX_MAX_1000', 'LUX_MAX_2500']],
+  ['中高強度身體活動（MVPA）', ['MVPA_E1M', 'MVPA_E5M', 'MVPA_E10M']]
+]
+const metricByKey = Object.fromEntries(METRICS.map((m) => [m.key, m]))
+
+/** p 值徽章：顯著為綠底、星號標示 */
+const pBadge = (p) => {
+  if (p == null) return { cls: 'b-ns', text: '—' }
+  const stars = p < 0.001 ? ' ***' : p < 0.01 ? ' **' : p < 0.05 ? ' *' : ''
+  return { cls: p < 0.05 ? 'b-sig' : 'b-ns', text: (p < 0.001 ? '<.001' : p.toFixed(3)) + stars }
+}
+
+// ---------- KPI ----------
+const totalN = computed(() => shown.value.reduce((s, ds) => s + ds.best.length, 0))
+const totalRows = computed(() => shown.value.reduce((s, ds) => s + ds.rows.length, 0))
+const totalPairs = computed(() => shown.value.reduce((s, ds) => s + pairCount(ds), 0))
+const overallRange = computed(() => dateRange(shown.value.flatMap((ds) => ds.rows)))
+const sigGroupCount = computed(() => welchRows.value.filter((r) => r.r && r.r.p < 0.05).length)
+const sigPairedCount = computed(() => pairedRows.value.filter((r) => r.r && r.r.p < 0.05).length)
+const kpis = computed(() => [
+  { label: '分析受試者', val: `${totalN.value} 人`, sub: shown.value.map((ds) => `${ds.name} ${ds.best.length}`).join('・') },
+  { label: '量測筆數', val: `${totalRows.value} 筆`, sub: `量測期間 ${overallRange.value}` },
+  { label: '有前後測的受試者', val: `${totalPairs.value} 人`, sub: shown.value.map((ds) => `${ds.name} ${pairCount(ds)}`).join('・') },
+  { label: `組間顯著差異（${groupA.value || '—'} vs ${groupB.value || '—'}）`, val: `${sigGroupCount.value} / ${METRICS.length}`, sub: 'Welch t 檢定 p < .05 的指標數' },
+  { label: `前後測顯著變化（${pairedGroup.value || '—'}）`, val: `${sigPairedCount.value} / ${METRICS.length}`, sub: '成對 t 檢定 p < .05 的指標數' }
+])
+
+// ---------- 資料品質稽核 ----------
+const qualityNotes = computed(() => {
+  const notes = []
+  for (const ds of shown.value) {
+    const empty = emptyCount(ds)
+    const noDate = ds.rows.filter((r) => filled(r) && !r.start).length
+    const miss = METRICS.filter((m) => ds.found.includes(m.key))
+      .map((m) => ({ m, k: ds.best.filter((r) => r.values[m.key] == null).length }))
+      .filter((x) => x.k > 0)
+    const parts = []
+    if (empty) parts.push(`${empty} 筆量測完全沒有數值（退出或沒資料），不列入分析`)
+    if (noDate) parts.push(`${noDate} 筆沒有量測日期，不畫在時間趨勢圖`)
+    if (miss.length) parts.push('部分指標有缺值：' + miss.map((x) => `${x.m.label}（${x.k} 人）`).join('、'))
+    const missingMetrics = METRICS.filter((m) => !ds.found.includes(m.key))
+    if (missingMetrics.length) parts.push(`檔案缺少 ${missingMetrics.length} 個指標欄位`)
+    if (parts.length) notes.push({ tone: 'warn', group: ds.name, text: parts.join('；') + '。' })
+    if (pairCount(ds) < 5) notes.push({ tone: 'rose', group: ds.name, text: `只有 ${pairCount(ds)} 人有前後測，成對 t 檢定不具參考價值。` })
+  }
+  notes.push({ tone: 'teal', group: '分析原則', text: '每位受試者只取一次量測（缺值最少；一樣多時取量測天數較長的一次）；17 個指標各自檢定，未做多重比較校正。' })
+  return notes
+})
+
+// ---------- Table 1 ----------
+const table1 = computed(() =>
+  METRIC_SECTIONS.map(([title, keys]) => ({
+    title,
+    rows: keys.map((k) => {
+      const i = METRICS.findIndex((m) => m.key === k)
+      return { metric: metricByKey[k], stats: descRows.value[i].stats, welch: welchRows.value[i].r }
+    })
+  }))
+)
+/** 平均 ± SD；n 和該組人數不同時加註 n */
+const t1Mean = (s, d, ds) => (!s || !s.n ? '—' : `${meanSd(s, d)}${s.n !== ds.best.length ? ` (n=${s.n})` : ''}`)
+
+// ---------- 森林圖 ----------
+const forestGroup = computed(() =>
+  welchRows.value.map(({ metric, r }) => {
+    if (!r) return { label: metric.label, est: null }
+    const se = Math.sqrt((r.n1 + r.n2) / (r.n1 * r.n2) + (r.d * r.d) / (2 * (r.n1 + r.n2)))
+    const d = metric.digits
+    return {
+      label: metric.label, est: r.d, lo: r.d - 1.96 * se, hi: r.d + 1.96 * se, p: r.p,
+      tip: `<strong>${esc(panelTitle(metric))}</strong><br>${esc(groupA.value)}：${fx(r.m1, d)} ± ${fx(r.sd1, d)}（n=${r.n1}）<br>${esc(groupB.value)}：${fx(r.m2, d)} ± ${fx(r.sd2, d)}（n=${r.n2}）<br>差異 ${fx(r.diff, d)} [${fx(r.ciLow, d)}, ${fx(r.ciHigh, d)}]<br>t(${r.df.toFixed(1)}) = ${r.t.toFixed(2)}，p = ${fmtP(r.p)}<br>Cohen's d = ${r.d.toFixed(2)}`
+    }
+  })
+)
+const forestPaired = computed(() =>
+  pairedRows.value.map(({ metric, r }) => {
+    if (!r) return { label: metric.label, est: null }
+    const se = Math.sqrt(1 / r.n + (r.dz * r.dz) / (2 * r.n))
+    const d = metric.digits
+    return {
+      label: metric.label, est: r.dz, lo: r.dz - 1.96 * se, hi: r.dz + 1.96 * se, p: r.p,
+      tip: `<strong>${esc(panelTitle(metric))}</strong>（n=${r.n}）<br>第 1 次：${fx(r.m1, d)} ± ${fx(r.sd1, d)}<br>第 2 次：${fx(r.m2, d)} ± ${fx(r.sd2, d)}<br>變化 ${fx(r.diff, d)} [${fx(r.ciLow, d)}, ${fx(r.ciHigh, d)}]<br>t(${r.df}) = ${r.t.toFixed(2)}，p = ${fmtP(r.p)}<br>dz = ${r.dz.toFixed(2)}`
+    }
+  })
+)
+
+// ---------- 盒鬚圖＋散佈點、配對斜線圖（單一指標，可切換） ----------
+const boxMetric = ref('SE')
+const slopeMetric = ref('SE')
+const boxGroups = computed(() => {
+  const m = boxMetric.value
+  const order = [groupA.value, groupB.value, ...shown.value.map((d) => d.name).filter((n) => n !== groupA.value && n !== groupB.value)]
+  return order.map(byName).filter(Boolean).map((ds) => ({
+    name: ds.name,
+    color: colorOf(ds),
+    points: ds.found.includes(m) ? ds.best.filter((r) => r.values[m] != null).map((r) => ({ id: r.code, v: r.values[m] })) : []
+  }))
+})
+const boxWelch = computed(() => welchRows.value.find((x) => x.metric.key === boxMetric.value)?.r)
+const slopeRow = computed(() => pairedRows.value.find((x) => x.metric.key === slopeMetric.value))
+const pLabel = (r, prefix) => (r ? `${prefix} p = ${r.p < 0.001 ? '<.001' : r.p.toFixed(3)}` : '')
+
+// ---------- 指標相關矩陣（全部勾選組別、每人一次量測） ----------
+const corr = computed(() => {
+  const rows = shown.value.flatMap((ds) => ds.best)
+  const keys = METRICS.filter((m) => shown.value.some((ds) => ds.found.includes(m.key))).map((m) => m.key)
+  const cols = keys.map((k) => rows.map((r) => r.values[k] ?? null))
+  return {
+    labels: keys.map((k) => metricByKey[k].label),
+    n: rows.length,
+    cells: keys.map((_, i) => keys.map((__, j) => (i === j ? null : spearman(cols[i], cols[j]))))
+  }
+})
+/** 相關最強的前 5 組（排除對角線、重複） */
+const topCorr = computed(() => {
+  const out = []
+  const { labels, cells } = corr.value
+  for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) if (cells[i][j]) out.push({ a: labels[i], b: labels[j], ...cells[i][j] })
+  return out.sort((x, y) => Math.abs(y.rho) - Math.abs(x.rho)).slice(0, 5)
+})
+
+// ---------- SVG 圖表下載 PNG（解析度共用上方輸入框） ----------
+const forestGroupRef = ref()
+const forestPairedRef = ref()
+const boxSwarmRef = ref()
+const slopeRef = ref()
+const heatRef = ref()
+async function exportSvg(comp, name) {
+  const dpi = currentDpi()
+  if (dpi == null) return ElMessage.error(`解析度請輸入 ${DPI_MIN}～${DPI_MAX} 之間的數字（不填＝ ${EXPORT_DPI} dpi）`)
+  // 模板裡傳進來的 ref 已經自動解開成元件本身；保險起見兩種都接受
+  const svgEl = (comp?.value ?? comp)?.svg
+  if (!svgEl) return ElMessage.error('找不到圖表，請稍後再試')
+  try {
+    await svgToPng(svgEl, `腕動儀_${safe(name)}_${dpi}dpi.png`, dpi)
+  } catch (e) {
+    ElMessage.error('圖片產生失敗：' + e.message)
+  }
+}
+
+// ---------- 區段導覽 ----------
+const SECTIONS = [['sec-overview', '1. 資料概況'], ['sec-group', '2. 組間比較'], ['sec-paired', '3. 前後測'], ['sec-corr', '4. 指標相關'], ['sec-figs', '5. 論文圖表']]
+const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+const toggleGroup = (name) => {
+  selected.value = selected.value.includes(name) ? selected.value.filter((n) => n !== name) : [...selected.value, name]
+}
 
 const boxPanels = computed(() =>
   METRICS.map((m, i) => ({
@@ -634,40 +937,132 @@ async function clearAll() {
 </script>
 
 <style scoped>
-.dash { display: flex; flex-direction: column; gap: 16px; }
-.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
-.head h1 { margin: 0 0 4px; font-size: 24px; font-weight: 600; }
-.head p { margin: 0; }
-.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.muted { color: #898781; font-size: 13px; }
-.empty { padding: 40px 0; }
-.pad { padding: 12px 0; }
-.mb { margin-bottom: 10px; }
+/* ===== 報告式版面（參考多重用藥統計分析報告） ===== */
+.rpt {
+  --bg: #f8fafc; --surface: #fff; --surface-alt: #f1f5f9; --border: #e2e8f0; --border-strong: #cbd5e1;
+  --text: #0f172a; --text-muted: #475569; --text-light: #64748b; --radius: 12px;
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 1320px;
+  margin: 0 auto;
+}
 
-.filters { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
-.filter { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.filter.right { margin-left: auto; }
-.flabel { font-size: 13px; color: #52514e; font-weight: 600; }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+/* Hero */
+.hero {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #312e81 100%);
+  color: #f8fafc; border-radius: 16px; padding: 28px 32px; margin-bottom: 18px;
+  box-shadow: var(--shadow); position: relative; overflow: hidden;
+}
+.hero::after {
+  content: ''; position: absolute; right: -60px; top: -60px; width: 280px; height: 280px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(79, 70, 229, 0.28) 0%, transparent 70%); pointer-events: none;
+}
+.hero-top { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; position: relative; z-index: 1; }
+.hero-text { flex: 1; min-width: 300px; }
+.hero-kicker { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; font-weight: 600; margin-bottom: 6px; }
+.hero h1 { margin: 0 0 8px; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.3; }
+.hero-sub { margin: 0; color: #cbd5e1; font-size: 14px; max-width: 900px; }
+.hero-sub strong { color: #fff; }
+.hero-actions { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+.hbtn {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; font-weight: 600;
+  padding: 8px 14px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1); color: #f8fafc; transition: background 0.15s;
+}
+.hbtn:hover { background: rgba(255, 255, 255, 0.18); }
+.hbtn.primary { background: #4f46e5; border-color: #6366f1; }
+.hbtn.primary:hover { background: #4338ca; }
+.hbtn.danger:hover { background: rgba(190, 18, 60, 0.45); }
+.hbtn:disabled { opacity: 0.6; cursor: wait; }
+.hero-meta { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: #e2e8f0; position: relative; z-index: 1; }
+.hero-pill { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16); padding: 3px 12px; border-radius: 999px; font-family: var(--mono); display: inline-flex; align-items: center; gap: 6px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
 
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
-.tile-name { font-weight: 600; font-size: 16px; margin-bottom: 10px; }
-.tile-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.tile-grid .wide { grid-column: 1 / -1; }
-.tile-value { font-size: 28px; font-weight: 600; color: #0b0b0b; }
-.tile-range { font-size: 16px; font-weight: 600; color: #0b0b0b; }
-.note { margin-top: 8px; }
+/* 導覽列 */
+.navbar {
+  position: sticky; top: -16px; z-index: 20; display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(10px); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 8px 12px; margin-bottom: 18px; box-shadow: var(--shadow);
+}
+.nav-groups { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nav-label { font-size: 12px; font-weight: 700; color: var(--text-light); margin-right: 2px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: #fff; color: var(--text-light);
+}
+.chip:not(.on) .dot { opacity: 0.35; }
+.chip.ghost { font-weight: 500; }
+.nav-links { display: flex; gap: 2px; flex-wrap: wrap; flex: 1; }
+.nav-links a { cursor: pointer; color: var(--text-muted); font-size: 13px; font-weight: 500; padding: 5px 10px; border-radius: 8px; }
+.nav-links a:hover { background: var(--surface-alt); color: var(--text); }
+.dpi-input { width: 200px; }
 
-.sec { margin: 0 0 4px; font-size: 16px; }
-.sec-note { margin: 0 0 12px; }
-.sec-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.sec.inline { margin: 0; }
-.foot { margin: 10px 0 0; }
-.pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-.stat-table :deep(.cell) { white-space: nowrap; }
-.sig { font-weight: 700; color: #0b0b0b; }
+/* KPI */
+.kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 26px; }
+.kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); min-width: 0; }
+.kpi-label { font-size: 12px; color: var(--text-light); font-weight: 600; margin-bottom: 2px; }
+.kpi-val { font-size: 25px; font-weight: 800; font-family: var(--mono); letter-spacing: -0.02em; }
+.kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
-.chart-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+/* 區段 */
+.section { margin-bottom: 32px; scroll-margin-top: 70px; }
+.section-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 2px solid var(--border); }
+.section-title { margin: 0; font-size: 19px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+.section-num { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; background: var(--text); color: #fff; font-size: 13px; font-family: var(--mono); }
+.section-desc { margin: 4px 0 0; color: var(--text-muted); font-size: 13.5px; }
+.seg { display: flex; align-items: center; gap: 6px; }
+.vs { font-weight: 700; color: var(--text-light); }
+
+/* 卡片 */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); margin-bottom: 18px; min-width: 0; }
+.card.empty { padding: 40px 0; }
+.card-title { margin: 0 0 4px; font-size: 15.5px; font-weight: 700; }
+.card-title.inline { margin: 0; }
+.card-sub { margin: 0 0 12px; font-size: 13px; color: var(--text-muted); }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.card-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.grid-heat { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.png { cursor: pointer; font-size: 12px; font-weight: 700; font-family: var(--mono); padding: 4px 10px; border-radius: 7px; border: 1px solid var(--border-strong); background: #fff; color: var(--text); }
+.png:hover { background: var(--surface-alt); }
+.svg-box { width: 100%; overflow-x: auto; }
+
+/* Callout */
+.callout { border-left: 4px solid #4f46e5; background: #eef2ff; padding: 10px 14px; border-radius: 0 10px 10px 0; margin-bottom: 10px; font-size: 13.5px; }
+.callout.warn { border-left-color: #d97706; background: #fffbeb; }
+.callout.teal { border-left-color: #0d9488; background: #f0fdfa; }
+.callout.rose { border-left-color: #be123c; background: #fff1f2; }
+.callout:last-child { margin-bottom: 0; }
+
+/* 分段按鈕 */
+.seg-control { display: inline-flex; background: var(--surface-alt); padding: 3px; border-radius: 10px; border: 1px solid var(--border); gap: 2px; flex-wrap: wrap; }
+.seg-btn { border: none; background: transparent; padding: 5px 12px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); border-radius: 7px; cursor: pointer; }
+.seg-btn.active { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08); }
+.chart-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
 .spacer { flex: 1; }
-.dpi-input { width: 190px; }
+
+/* 徽章 */
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; font-family: var(--mono); }
+.b-sig { background: #dcfce7; color: #166534; }
+.b-ns { background: #f1f5f9; color: #64748b; }
+
+/* 表格 */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+th { background: var(--surface-alt); font-weight: 700; font-size: 12px; white-space: nowrap; }
+th.center { text-align: center; }
+td.num, th.num { text-align: right; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+tbody tr:hover td { background: #f8fafc; }
+tr.row-group-head td { background: #f1f5f9; font-weight: 700; font-size: 12px; color: var(--text-muted); letter-spacing: 0.03em; }
+.unit { color: var(--text-light); font-size: 12px; }
+.muted { color: var(--text-light); font-size: 13px; }
+.more { margin-top: 12px; }
+.more summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; }
+
+@media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .grid-2, .grid-heat { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .kpi-grid { grid-template-columns: 1fr; } .hero { padding: 22px 18px; } .hero h1 { font-size: 21px; } }
 </style>
