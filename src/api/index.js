@@ -1,4 +1,5 @@
-import { supabase, isDemo } from '@/lib/supabase'
+import { supabase, isDemo, SUPABASE_KEY, SUPABASE_URL } from '@/lib/supabase'
+import { extOf, mimeOf } from '@/lib/tempFiles'
 import * as demo from './demo'
 
 async function run(query) {
@@ -9,6 +10,31 @@ async function run(query) {
 
 const BUCKET = 'schedules'
 const WATCH_BUCKET = 'watch-files'
+const TEMP_BUCKET = 'temp-files'
+
+/** 用 XHR 上傳到 Storage（supabase-js 沒有上傳進度），onProgress(0~1) */
+async function uploadWithProgress(bucket, path, file, contentType, onProgress) {
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  if (!token) throw new Error('登入已過期，請重新登入')
+  await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`)
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`)
+    xhr.setRequestHeader('apikey', SUPABASE_KEY)
+    xhr.setRequestHeader('Content-Type', contentType)
+    xhr.setRequestHeader('x-upsert', 'false')
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total)
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve()
+      let msg = `HTTP ${xhr.status}`
+      try { msg = JSON.parse(xhr.responseText).message || msg } catch { /* ignore */ }
+      reject(new Error(msg))
+    }
+    xhr.onerror = () => reject(new Error('網路連線失敗'))
+    xhr.send(file)
+  })
+}
 
 /** 刪除已經沒有任何資料組使用的原始 Excel */
 async function removeUnusedWatchFiles(paths) {
@@ -135,6 +161,57 @@ const remote = {
   async clearWatchDatasets() {
     const old = await run(supabase.from('watch_datasets').delete().gt('id', 0).select('storage_path'))
     await removeUnusedWatchFiles(old.map((o) => o.storage_path))
+  },
+
+  // ---------- 暫存放置區（Storage 的 temp-files；每天 18:00 全部清除） ----------
+
+  listTempFiles: () => run(supabase.from('temp_files').select('*').order('created_at', { ascending: false })),
+
+  /** 上傳一個檔案；Storage 路徑用亂數（中文檔名不能當路徑），原始檔名存在資料表 */
+  async uploadTempFile(file, { fileName, uploadedBy, onProgress } = {}) {
+    const name = fileName || file.name
+    const storage_path = `${crypto.randomUUID()}.${extOf(name) || 'bin'}`
+    await uploadWithProgress(TEMP_BUCKET, storage_path, file, mimeOf(name), onProgress)
+    try {
+      return await run(supabase.from('temp_files').insert({ file_name: name, storage_path, size: file.size, mime: mimeOf(name), uploaded_by: uploadedBy || null }).select().single())
+    } catch (e) {
+      await supabase.storage.from(TEMP_BUCKET).remove([storage_path])
+      throw e
+    }
+  },
+
+  /** 預覽用的暫時網址：{ id: url } */
+  async tempFileUrls(recs) {
+    if (!recs.length) return {}
+    const { data, error } = await supabase.storage.from(TEMP_BUCKET).createSignedUrls(recs.map((r) => r.storage_path), 3600)
+    if (error) throw new Error(error.message)
+    return Object.fromEntries(recs.map((r, i) => [r.id, data[i]?.signedUrl]).filter(([, u]) => u))
+  },
+
+  /** 下載（用原始檔名） */
+  async downloadTempFile(rec) {
+    const { data, error } = await supabase.storage.from(TEMP_BUCKET).createSignedUrl(rec.storage_path, 300, { download: rec.file_name })
+    if (error) throw new Error(error.message)
+    const a = document.createElement('a')
+    a.href = data.signedUrl
+    a.download = rec.file_name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  },
+
+  async removeTempFiles(recs) {
+    if (!recs.length) return
+    const { error } = await supabase.storage.from(TEMP_BUCKET).remove(recs.map((r) => r.storage_path))
+    if (error) throw new Error(error.message)
+    await run(supabase.from('temp_files').delete().in('id', recs.map((r) => r.id)))
+  },
+
+  /** 自動清除：刪除在 iso 之前上傳的暫存檔，回傳刪除數 */
+  async purgeTempBefore(iso) {
+    const recs = await run(supabase.from('temp_files').select('id, storage_path').lt('created_at', iso))
+    await remote.removeTempFiles(recs)
+    return recs.length
   },
 
   /** 匯入受試者 Excel 的一個組別：取代該組名單，註記和備註依編號保留 */

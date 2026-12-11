@@ -4,7 +4,7 @@ import { clearFiles, deleteFile, getFile, putFile } from '@/lib/fileStore'
 
 const KEY = 'lite-erp-demo-db-v5'
 
-const TABLES = ['patients', 'visits', 'subjects', 'schedule_files', 'patient_meds', 'drug_choices']
+const TABLES = ['patients', 'visits', 'subjects', 'schedule_files', 'patient_meds', 'drug_choices', 'temp_files']
 const emptyDb = () => ({
   ...Object.fromEntries(TABLES.map((t) => [t, []])),
   seq: Object.fromEntries(TABLES.map((t) => [t, 0])),
@@ -334,4 +334,70 @@ export function resetDemo() {
   save(emptyDb())
   try { localStorage.removeItem(WATCH_KEY) } catch { /* ignore */ }
   return clearFiles().catch(() => {})
+}
+
+// ---------- 暫存放置區（示範模式：檔案存在 IndexedDB） ----------
+
+const tempOf = (db) => (db.temp_files ||= [])
+
+export async function listTempFiles() {
+  return delay([...tempOf(load())].sort((a, b) => b.created_at.localeCompare(a.created_at)))
+}
+
+export async function uploadTempFile(file, { fileName, uploadedBy, onProgress } = {}) {
+  const name = fileName || file.name
+  // 模擬上傳進度
+  for (const p of [0.25, 0.5, 0.75]) { onProgress?.(p); await new Promise((r) => setTimeout(r, 80)) }
+  const storage_path = `temp/${crypto.randomUUID()}`
+  await putFile(storage_path, file)
+  onProgress?.(1)
+  const db = load()
+  const rec = { id: nextId(db, 'temp_files'), created_at: new Date().toISOString(), file_name: name, storage_path, size: file.size, mime: file.type, uploaded_by: uploadedBy || null }
+  tempOf(db).push(rec)
+  save(db)
+  return delay(rec)
+}
+
+const objectUrls = new Map()
+export async function tempFileUrls(recs) {
+  const out = {}
+  for (const r of recs) {
+    if (!objectUrls.has(r.storage_path)) {
+      const blob = await getFile(r.storage_path)
+      if (blob) objectUrls.set(r.storage_path, URL.createObjectURL(blob))
+    }
+    if (objectUrls.has(r.storage_path)) out[r.id] = objectUrls.get(r.storage_path)
+  }
+  return out
+}
+
+export async function downloadTempFile(rec) {
+  const blob = await getFile(rec.storage_path)
+  if (!blob) throw new Error('找不到檔案（可能已被清除）')
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = rec.file_name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
+}
+
+export async function removeTempFiles(recs) {
+  const ids = new Set(recs.map((r) => r.id))
+  for (const r of recs) {
+    await deleteFile(r.storage_path).catch(() => {})
+    if (objectUrls.has(r.storage_path)) { URL.revokeObjectURL(objectUrls.get(r.storage_path)); objectUrls.delete(r.storage_path) }
+  }
+  const db = load()
+  db.temp_files = tempOf(db).filter((r) => !ids.has(r.id))
+  save(db)
+}
+
+export async function purgeTempBefore(iso) {
+  const t = Date.parse(iso)
+  const old = tempOf(load()).filter((r) => Date.parse(r.created_at) < t)
+  await removeTempFiles(old)
+  return old.length
 }
