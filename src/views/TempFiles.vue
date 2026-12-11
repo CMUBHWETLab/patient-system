@@ -3,12 +3,8 @@
     <!-- 標題列 -->
     <div class="od-head">
       <div>
-        <h2 class="od-title">暫存放置區</h2>
+        <h2 class="od-title">資料暫存區</h2>
         <div class="od-sub">{{ files.length }} 個檔案・共 {{ fmtSize(totalSize) }}</div>
-      </div>
-      <div class="purge-pill" :title="`上傳時間在 ${fmtDateTime(cutoffIso)} 之前的檔案會全部刪除`">
-        <el-icon><Timer /></el-icon>
-        <span>{{ cutoffLabel }} 自動刪除全部檔案・還有 <b>{{ countdown }}</b></span>
       </div>
     </div>
 
@@ -46,7 +42,6 @@
         </svg>
         <div class="empty-title">把檔案拖曳到這裡，或按「上傳」</div>
         <div class="empty-sub">可上傳圖片（JPG、PNG、GIF、HEIC…）、Word、Excel、PowerPoint、PDF、CSV、TXT；單檔最大 {{ fmtSize(MAX_SIZE) }}</div>
-        <div class="empty-sub warn">每天 18:00 會自動刪除全部檔案，請勿當作長期儲存空間</div>
       </div>
 
       <div v-else-if="!loading && !shown.length" class="od-empty small">沒有符合條件的檔案</div>
@@ -97,7 +92,7 @@
 
     <!-- 拖曳上傳的遮罩 -->
     <div v-if="dragging" class="drop-mask">
-      <div class="drop-box"><el-icon :size="40"><UploadFilled /></el-icon><div>放開即可上傳到暫存放置區</div></div>
+      <div class="drop-box"><el-icon :size="40"><UploadFilled /></el-icon><div>放開即可上傳到資料暫存區</div></div>
     </div>
 
     <!-- 上傳進度（右下角） -->
@@ -133,7 +128,7 @@ import { Search } from '@element-plus/icons-vue'
 import FileIcon from '@/components/FileIcon.vue'
 import { api } from '@/api'
 import { auth, displayName } from '@/lib/auth'
-import { nextCutoff, lastCutoff, purgeVersion } from '@/lib/purge'
+import { lastCutoff, purgeVersion } from '@/lib/purge'
 import { ACCEPT, KINDS, MAX_SIZE, checkFile, fmtDateTime, fmtSize, fromNow, kindOf, uniqueName } from '@/lib/tempFiles'
 
 const FILTER_KINDS = ['word', 'excel', 'ppt', 'pdf', 'image']
@@ -171,14 +166,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) })
 watch(purgeVersion, load)
-
-// ---------- 自動清除倒數 ----------
-const cutoffIso = computed(() => nextCutoff(new Date(now.value)).toISOString())
-const cutoffLabel = computed(() => (new Date(cutoffIso.value).getDate() === new Date(now.value).getDate() ? '今天 18:00' : '明天 18:00'))
-const countdown = computed(() => {
-  const m = Math.max(0, Math.ceil((Date.parse(cutoffIso.value) - now.value) / 60000))
-  return m >= 60 ? `${Math.floor(m / 60)} 小時 ${m % 60} 分` : `${m} 分鐘`
-})
 
 // ---------- 篩選、排序、選取 ----------
 const keyword = ref('')
@@ -320,7 +307,6 @@ function friendlyError(msg) {
 .od-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .od-title { margin: 0; font-size: 22px; font-weight: 600; }
 .od-sub { color: #616161; font-size: 13px; margin-top: 2px; }
-.purge-pill { display: inline-flex; align-items: center; gap: 6px; background: #fff4ce; color: #6b4e00; border: 1px solid #f3d36b; border-radius: 999px; padding: 5px 14px; font-size: 13px; }
 
 .od-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 6px 0 10px; border-bottom: 1px solid #edebe9; }
 .cmd { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: none; background: transparent; border-radius: 4px; font-size: 14px; color: #242424; cursor: pointer; }
@@ -384,7 +370,6 @@ tr:not(:hover):not(.sel) .c-check :deep(.el-checkbox__input:not(.is-checked)) { 
 .od-empty.small { border: none; color: #616161; cursor: default; padding: 50px 0; }
 .empty-title { font-size: 18px; font-weight: 600; }
 .empty-sub { color: #616161; font-size: 13px; }
-.empty-sub.warn { color: #9a6700; }
 
 .drop-mask { position: absolute; inset: 0; background: rgba(15, 108, 189, 0.08); border: 3px dashed #0f6cbd; border-radius: 8px; display: flex; align-items: center; justify-content: center; z-index: 20; pointer-events: none; }
 .drop-box { background: #fff; color: #0f6cbd; padding: 24px 36px; border-radius: 12px; font-size: 16px; font-weight: 600; text-align: center; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); display: flex; flex-direction: column; align-items: center; gap: 8px; }

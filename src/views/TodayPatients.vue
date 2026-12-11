@@ -48,11 +48,11 @@
       </el-select>
       <div class="spacer" />
       <el-upload :auto-upload="false" :show-file-list="false" accept=".pdf,application/pdf" :on-change="onPickFile">
-        <el-button type="success" :icon="Upload" :loading="parsing">上傳掛號名單 PDF</el-button>
+        <el-button type="success" :icon="Upload" :loading="parsing">上傳掛號名單</el-button>
       </el-upload>
       <el-dropdown trigger="click" :disabled="!scheduleFiles.length" @command="downloadFile">
         <el-button :icon="Download" :loading="downloading" :disabled="!scheduleFiles.length">
-          下載原始 PDF<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          下載掛號名單<el-icon class="el-icon--right"><ArrowDown /></el-icon>
         </el-button>
         <template #dropdown>
           <el-dropdown-menu>
@@ -62,11 +62,21 @@
           </el-dropdown-menu>
         </template>
       </el-dropdown>
+      <!-- 列印：用瀏覽器（Chrome）新分頁開啟這個時段的原始掛號名單，再按列印 -->
+      <el-button v-if="sessionFiles.length <= 1" :icon="Printer" :disabled="!sessionFiles.length" @click="printFile(sessionFiles[0])">列印</el-button>
+      <el-dropdown v-else trigger="click" @command="printFile">
+        <el-button :icon="Printer">列印<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-for="f in sessionFiles" :key="f.id" :command="f">{{ f.room ? `診間 ${f.room}` : f.session }}｜{{ f.file_name }}</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
       <el-button type="primary" :icon="Plus" @click="openDialog()">新增患者</el-button>
       <el-button type="danger" plain :icon="Delete" :disabled="!sessionRows.length" @click="removeAll">刪除全部</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="shownRows" :row-class-name="({ row }) => (row.highlight ? 'hl-row' : '')" empty-text="這個時段還沒有名單，可以上傳掛號名單 PDF 或手動新增">
+    <el-table v-loading="loading" :data="shownRows" :row-class-name="({ row }) => (row.highlight ? 'hl-row' : '')" empty-text="這個時段還沒有名單，可以上傳掛號名單或手動新增">
       <el-table-column prop="clinic_no" label="診號" width="70" align="center" />
       <el-table-column label="姓名" min-width="120">
         <template #default="{ row }">
@@ -109,7 +119,7 @@
         </template>
       </el-table-column>
     </el-table>
-    <p class="muted hint">黃底 = 黃色標示（PDF 上的灰底會自動標示，也可以按「標示」手動切換）</p>
+    <p class="muted hint">黃底 = 黃色標示（掛號名單上的灰底會自動標示，也可以按「標示」手動切換）</p>
 
     <!-- 上傳 PDF 預覽 -->
     <el-dialog v-model="preview.show" title="確認匯入掛號名單" width="min(720px, 96vw)">
@@ -128,7 +138,7 @@
         <el-descriptions-item label="列印日期">{{ preview.printedAt || '—' }}</el-descriptions-item>
       </el-descriptions>
       <el-alert v-if="!preview.detected" type="warning" :closable="false" show-icon class="mt"
-        title="PDF 裡找不到看診日期或時段，請確認上方的日期和時段是否正確。" />
+        title="掛號名單裡找不到看診日期或時段，請確認上方的日期和時段是否正確。" />
       <el-alert v-else-if="preview.date !== todayStr()" type="info" :closable="false" show-icon class="mt"
         :title="`這份名單是 ${isoToRoc(preview.date)}（不是今天），匯入後會切換到那一天。`" />
       <p class="muted mt">
@@ -196,7 +206,7 @@
 <script setup>
 import { computed, markRaw, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ArrowDown, Clock, Delete, Download, EditPen, Plus, Search, Upload } from '@element-plus/icons-vue'
+import { ArrowDown, Clock, Delete, Download, EditPen, Plus, Printer, Search, Upload } from '@element-plus/icons-vue'
 import { api } from '@/api'
 import { SESSIONS, fmtDate, isoToRoc, pad2, sessionOf, todayStr, weekdayOf } from '@/lib/dates'
 import { TAGS, tagList } from '@/lib/tags'
@@ -361,14 +371,14 @@ async function removeAll() {
   const n = sessionRows.value.length
   try {
     await ElMessageBox.confirm(
-      `確定刪除 ${isoToRoc(date.value)} ${session.value} 的整份名單（共 ${n} 筆）與原始 PDF？患者資料不會被刪除。此動作無法復原。`,
+      `確定刪除 ${isoToRoc(date.value)} ${session.value} 的整份名單（共 ${n} 筆）與原始掛號名單？患者資料不會被刪除。此動作無法復原。`,
       '刪除全部',
       { type: 'warning', confirmButtonText: `刪除 ${n} 筆`, confirmButtonClass: 'el-button--danger' }
     )
   } catch { return }
   try {
     await api.removeWhere('visits', { visit_date: date.value, session: session.value })
-    await api.removeScheduleFiles(date.value, session.value).catch((e) => ElMessage.warning('名單已刪除，但原始 PDF 刪除失敗：' + e.message))
+    await api.removeScheduleFiles(date.value, session.value).catch((e) => ElMessage.warning('名單已刪除，但原始掛號名單檔案刪除失敗：' + e.message))
     ElMessage.success(`已刪除 ${n} 筆`)
     listDates.value = await api.listVisitDates().catch(() => listDates.value)
     load()
@@ -389,7 +399,7 @@ const parsing = ref(false)
 const importing = ref(false)
 const preview = reactive({ show: false, detected: true, date: '', session: '上午', room: '', doctor: '', department: '', printedAt: '', rows: [], file: null })
 
-// ---------- 原始 PDF 下載 ----------
+// ---------- 掛號名單下載與列印 ----------
 const scheduleFiles = ref([])
 const downloading = ref(false)
 async function downloadFile(rec) {
@@ -403,6 +413,31 @@ async function downloadFile(rec) {
   }
 }
 
+/** 目前時段的掛號名單（可能有多個診間） */
+const sessionFiles = computed(() => scheduleFiles.value.filter((f) => f.session === session.value))
+
+/**
+ * 列印：在瀏覽器新分頁開啟原始掛號名單（Chrome 內建的 PDF 檢視器），再按右上角的列印或 Ctrl+P。
+ * 新分頁要在點擊當下先開，否則會被瀏覽器當成彈出式視窗擋掉。
+ */
+async function printFile(rec) {
+  if (!rec) return
+  const win = window.open('', '_blank')
+  if (!win) return ElMessage.warning('瀏覽器擋住了新分頁，請允許這個網站開啟彈出式視窗後再試一次')
+  win.document.title = '掛號名單載入中…'
+  win.document.body.innerHTML = '<p style="font:16px sans-serif;color:#666;padding:24px">掛號名單載入中…</p>'
+  try {
+    const blob = await api.downloadScheduleFile(rec)
+    const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }))
+    win.location.href = url
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000)
+    ElMessage.success('已在新分頁開啟掛號名單，請按右上角的列印圖示（或 Ctrl+P）列印')
+  } catch (e) {
+    win.close()
+    ElMessage.error('開啟掛號名單失敗：' + e.message)
+  }
+}
+
 async function onPickFile(uploadFile) {
   const file = uploadFile.raw
   if (!file) return
@@ -410,7 +445,7 @@ async function onPickFile(uploadFile) {
   try {
     const res = await readSchedulePdf(file)
     if (!res.rows.length) {
-      ElMessage.error('這份 PDF 讀不到任何患者，請確認是「預約掛號名單」格式')
+      ElMessage.error('這份檔案讀不到任何患者，請確認是「預約掛號名單」格式')
       return
     }
     Object.assign(preview, res, {
@@ -421,7 +456,7 @@ async function onPickFile(uploadFile) {
       session: res.session || session.value
     })
   } catch (e) {
-    ElMessage.error('PDF 讀取失敗：' + e.message)
+    ElMessage.error('掛號名單讀取失敗：' + e.message)
   } finally {
     parsing.value = false
   }
@@ -437,7 +472,7 @@ async function confirmImport() {
       try {
         await api.saveScheduleFile({ visit_date: preview.date, session: preview.session, room: preview.room }, preview.file)
       } catch (e) {
-        fileNote = `（原始 PDF 儲存失敗：${e.message}）`
+        fileNote = `（原始掛號名單儲存失敗：${e.message}）`
       }
     }
     ElMessage[fileNote ? 'warning' : 'success'](`已匯入 ${n} 筆（${isoToRoc(preview.date)} ${preview.session}）${fileNote}`)

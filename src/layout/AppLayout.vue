@@ -31,7 +31,7 @@
           <el-menu-item index="/med-analysis"><el-icon><TrendCharts /></el-icon><template #title>受試者藥物分析</template></el-menu-item>
         </el-sub-menu>
         <el-menu-item index="/temp-files">
-          <el-icon><FolderOpened /></el-icon><template #title>暫存放置區</template>
+          <el-icon><FolderOpened /></el-icon><template #title>資料暫存區</template>
         </el-menu-item>
       </el-menu>
     </el-aside>
@@ -108,7 +108,7 @@ function onResize() {
   if (m !== isMobile.value) collapsed.value = m
   isMobile.value = m
 }
-// 每天 18:00 自動清除全部看診名單與暫存放置區：登入後馬上檢查一次，之後每分鐘檢查
+// 每天 18:00 自動清除全部看診名單與資料暫存區：登入後馬上檢查一次，之後每分鐘檢查
 let purgeTimer
 onMounted(() => {
   onResize()
