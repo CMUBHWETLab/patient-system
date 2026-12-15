@@ -91,15 +91,15 @@
     <!-- 批次加入報告連結 -->
     <el-dialog v-model="bulk.show" title="批次加入報告連結" width="min(860px, 96vw)" top="6vh">
       <p class="muted bulk-help">
-        一行一個連結，同一行要有<b>受試者編號</b>（或含編號的檔名）。可以直接從 Google 試算表複製「檔名、連結」兩欄貼上，三組可以混在一起。
+        一行一個連結，同一行要有<b>受試者編號</b>（或含編號的檔名，例如 活動與睡眠健康報告_PBMLLD001A.pdf）。編號結尾沒有字母 = 報告1、A = 報告2、B = 報告3，貼上的順序不重要。可以直接從 Google 試算表複製「檔名、連結」兩欄貼上，三組可以混在一起。
         已經有的連結會略過，新的連結接在原有報告後面（例如原本有報告1，新加的就是報告2）。
       </p>
       <el-input v-model="bulk.text" type="textarea" :rows="8" class="mono-input"
-        placeholder="LLD001	https://drive.google.com/file/d/…/view&#10;LLD001_2.pdf	https://drive.google.com/file/d/…/view&#10;MOHWB08A https://drive.google.com/file/d/…/view" />
+        placeholder="活動與睡眠健康報告_PBMLLD001.pdf	https://drive.google.com/file/d/…/view&#10;活動與睡眠健康報告_PBMLLD001A.pdf	https://drive.google.com/file/d/…/view&#10;LLD002 https://drive.google.com/file/d/…/view" />
       <details class="bulk-how">
         <summary>怎麼一次取得 Google 雲端硬碟資料夾裡全部檔案的連結？</summary>
         <ol>
-          <li>報告檔名請包含受試者編號，例如 <code>LLD001_1.pdf</code>、<code>LLD001_2.pdf</code>（第幾次用數字，排序才會正確）。</li>
+          <li>報告檔名要包含受試者編號，例如 <code>活動與睡眠健康報告_PBMLLD001.pdf</code>（報告1）、<code>活動與睡眠健康報告_PBMLLD001A.pdf</code>（報告2）；編號結尾的 A、B… 代表第 2、3 次。</li>
           <li>開一個新的 Google 試算表 →「擴充功能」→「Apps Script」，貼上下面的程式。</li>
           <li>把 <code>資料夾ID</code> 換成報告資料夾網址最後那一串（<code>drive.google.com/drive/folders/</code> 後面），按「執行」並同意授權。</li>
           <li>試算表會列出「檔名、連結」，全選這兩欄複製，貼到上面的框。</li>
@@ -120,8 +120,8 @@
           <el-table-column label="受試者" width="150">
             <template #default="{ row: it }">{{ it.subject ? `${it.subject.subject_code} ${it.subject.name}` : it.code || '—' }}</template>
           </el-table-column>
-          <el-table-column label="結果" width="170">
-            <template #default="{ row: it }"><span :class="'st-' + it.status">{{ STATUS_TEXT[it.status] }}</span></template>
+          <el-table-column label="結果" width="180">
+            <template #default="{ row: it }"><span :class="'st-' + it.status">{{ it.status === 'add' ? `✓ 新增為報告${it.reportNo}` : STATUS_TEXT[it.status] }}</span></template>
           </el-table-column>
           <el-table-column prop="text" label="內容" show-overflow-tooltip />
         </el-table>
