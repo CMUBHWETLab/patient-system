@@ -83,11 +83,11 @@ export function buildSubjectWorkbook(XLSX, subjects) {
   for (const g of GROUPS) {
     const rows = subjects.filter((s) => s.group_name === g).sort(byCode)
     const aoa = [
-      ['受試者編號', '姓名', '年齡', '註記', '黃色標示', '備註'],
-      ...rows.map((s) => [s.subject_code || '', s.name || '', s.age ?? '', (s.tags || []).join('、'), s.highlight ? '是' : '', s.note || ''])
+      ['受試者編號', '姓名', '年齡', '註記', '黃色標示', '備註', '報告連結'],
+      ...rows.map((s) => [s.subject_code || '', s.name || '', s.age ?? '', (s.tags || []).join('、'), s.highlight ? '是' : '', s.note || '', s.report_url || ''])
     ]
     const ws = XLSX.utils.aoa_to_sheet(aoa)
-    ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 6 }, { wch: 28 }, { wch: 9 }, { wch: 30 }]
+    ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 6 }, { wch: 28 }, { wch: 9 }, { wch: 30 }, { wch: 50 }]
     XLSX.utils.book_append_sheet(wb, ws, g)
   }
   return XLSX.write(wb, { bookType: 'xlsx', type: 'array' })

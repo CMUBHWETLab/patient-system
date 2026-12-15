@@ -44,6 +44,17 @@
         </template>
       </el-table-column>
       <el-table-column prop="note" label="備註" min-width="160" show-overflow-tooltip />
+      <el-table-column label="報告" width="150">
+        <template #default="{ row }">
+          <template v-if="safeUrl(row.report_url)">
+            <a :href="safeUrl(row.report_url)" target="_blank" rel="noopener noreferrer" class="report-link" :title="row.report_url">
+              <el-icon><Document /></el-icon>{{ linkLabel(row.report_url) }}
+            </a>
+            <el-button link size="small" :icon="EditPen" title="修改報告連結" @click="editReport(row)" />
+          </template>
+          <el-button v-else link type="primary" size="small" :icon="Link" @click="editReport(row)">新增連結</el-button>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" width="170" fixed="right">
         <template #default="{ row }">
           <el-button link type="warning" @click="toggleHighlight(row)">{{ row.highlight ? '取消標示' : '標示' }}</el-button>
@@ -94,6 +105,7 @@
         </el-form-item>
         <el-form-item label="黃色標示"><el-switch v-model="form.highlight" /></el-form-item>
         <el-form-item label="備註"><el-input v-model="form.note" type="textarea" :rows="2" /></el-form-item>
+        <el-form-item label="報告連結" prop="report_url"><el-input v-model="form.report_url" clearable placeholder="貼上 Google 雲端硬碟的分享連結" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">取消</el-button>
@@ -106,7 +118,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete, Download, EditPen, Plus, Search, Upload } from '@element-plus/icons-vue'
+import { Delete, Document, Download, EditPen, Link, Plus, Search, Upload } from '@element-plus/icons-vue'
 import { api } from '@/api'
 import { GROUPS, buildSubjectWorkbook } from '@/lib/subjects'
 import { readSubjectExcel } from '@/lib/readSubjectExcel'
@@ -165,6 +177,43 @@ async function setTags(row, tags) {
   } catch (e) {
     row.tags = old
     ElMessage.error(e.message)
+  }
+}
+
+// ---------- 報告連結（例如 Google 雲端硬碟），只接受 http／https 網址 ----------
+const URL_HINT = '請貼上 http:// 或 https:// 開頭的網址'
+function safeUrl(v) {
+  const t = String(v || '').trim()
+  if (!t) return ''
+  try {
+    const u = new URL(t)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : ''
+  } catch {
+    return ''
+  }
+}
+const linkLabel = (v) => (/(^|\.)google\.com$/.test(new URL(safeUrl(v)).hostname) ? 'Google 雲端' : '開啟報告')
+
+async function editReport(row) {
+  let value
+  try {
+    ;({ value } = await ElMessageBox.prompt(`${row.subject_code || ''} ${row.name} 的檢查報告連結（留空 = 移除連結）`, '報告連結', {
+      inputValue: row.report_url || '',
+      inputPlaceholder: 'https://drive.google.com/…',
+      inputValidator: (v) => !String(v || '').trim() || !!safeUrl(v) || URL_HINT,
+      confirmButtonText: '儲存',
+      cancelButtonText: '取消'
+    }))
+  } catch { return }
+  const url = safeUrl(value) || null
+  const old = row.report_url
+  row.report_url = url
+  try {
+    await api.update(TABLE, row.id, { report_url: url })
+    ElMessage.success(url ? '已儲存報告連結' : '已移除報告連結')
+  } catch (e) {
+    row.report_url = old
+    ElMessage.error(/report_url/.test(e.message) ? '資料庫還沒有「報告」欄位，請先在 Supabase 執行 subject_reports.sql' : e.message)
   }
 }
 
@@ -252,11 +301,12 @@ async function confirmImport() {
 const dialog = ref(false)
 const saving = ref(false)
 const formRef = ref()
-const empty = () => ({ id: null, group_name: group.value, subject_code: '', name: '', age: null, tags: [], highlight: false, note: '' })
+const empty = () => ({ id: null, group_name: group.value, subject_code: '', name: '', age: null, tags: [], highlight: false, note: '', report_url: '' })
 const form = ref(empty())
 const rules = {
   subject_code: [{ required: true, message: '請輸入受試者編號', trigger: 'blur' }],
-  name: [{ required: true, message: '請輸入姓名', trigger: 'blur' }]
+  name: [{ required: true, message: '請輸入姓名', trigger: 'blur' }],
+  report_url: [{ validator: (_, v, cb) => (!String(v || '').trim() || safeUrl(v) ? cb() : cb(new Error(URL_HINT))), trigger: 'blur' }]
 }
 
 function openDialog(row) {
@@ -271,6 +321,7 @@ async function submit() {
   const { id, created_at, ...data } = form.value
   data.subject_code = data.subject_code.trim().toUpperCase()
   data.name = data.name.trim()
+  data.report_url = safeUrl(data.report_url) || null
   try {
     if (id) await api.update(TABLE, id, data)
     else await api.create(TABLE, data)
@@ -298,6 +349,8 @@ onMounted(load)
 .tag-checks { display: flex; flex-direction: column; align-items: flex-start; }
 :deep(.hl-row) td.el-table__cell { background: #fff3b0 !important; }
 .hint { margin: 8px 0 0; }
+.report-link { display: inline-flex; align-items: center; gap: 4px; color: #409eff; text-decoration: none; font-size: 13px; vertical-align: middle; }
+.report-link:hover { text-decoration: underline; }
 .pv-group { padding: 10px 0; border-bottom: 1px solid #ebeef5; }
 .pv-group:last-of-type { border-bottom: none; }
 .warns { margin: 6px 0 0 24px; padding: 0; list-style: none; color: #b88230; font-size: 13px; }
