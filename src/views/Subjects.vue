@@ -43,18 +43,7 @@
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column prop="note" label="備註" min-width="160" show-overflow-tooltip />
-      <el-table-column label="報告" width="150">
-        <template #default="{ row }">
-          <template v-if="safeUrl(row.report_url)">
-            <a :href="safeUrl(row.report_url)" target="_blank" rel="noopener noreferrer" class="report-link" :title="row.report_url">
-              <el-icon><Document /></el-icon>{{ linkLabel(row.report_url) }}
-            </a>
-            <el-button link size="small" :icon="EditPen" title="修改報告連結" @click="editReport(row)" />
-          </template>
-          <el-button v-else link type="primary" size="small" :icon="Link" @click="editReport(row)">新增連結</el-button>
-        </template>
-      </el-table-column>
+      <el-table-column prop="note" label="備註" width="120" show-overflow-tooltip />
       <el-table-column label="操作" width="170" fixed="right">
         <template #default="{ row }">
           <el-button link type="warning" @click="toggleHighlight(row)">{{ row.highlight ? '取消標示' : '標示' }}</el-button>
@@ -62,12 +51,23 @@
           <el-button link type="danger" @click="remove(row)">刪除</el-button>
         </template>
       </el-table-column>
+      <el-table-column label="報告" width="230" fixed="right">
+        <template #default="{ row }">
+          <div class="reports">
+            <span v-for="(u, i) in reportsOf(row)" :key="i" class="rep-btn">
+              <a :href="u" target="_blank" rel="noopener noreferrer" :title="u">報告{{ i + 1 }}</a>
+              <button type="button" title="刪除這個報告連結" @click="removeReport(row, i)"><el-icon><Close /></el-icon></button>
+            </span>
+            <el-button link type="primary" size="small" :icon="Plus" :title="'新增報告連結'" @click="addReport(row)">{{ reportsOf(row).length ? '' : '新增連結' }}</el-button>
+          </div>
+        </template>
+      </el-table-column>
     </el-table>
     <p class="muted hint">黃底 = 黃色標示，按「標示」切換</p>
 
     <!-- 匯入預覽 -->
     <el-dialog v-model="preview.show" title="確認匯入受試者名單" width="min(640px, 96vw)">
-      <p class="muted">勾選要匯入的組別。匯入會<b>取代</b>該組別的現有名單；已標的註記、黃色標示和備註會依受試者編號保留。</p>
+      <p class="muted">勾選要匯入的組別。匯入會<b>取代</b>該組別的現有名單；已標的註記、黃色標示、備註和報告連結會依受試者編號保留。</p>
       <el-alert v-if="preview.ignored.length" type="info" :closable="false" show-icon class="mb"
         :title="`這些工作表名稱不是 ${GROUPS.join(' / ')}，不會匯入：${preview.ignored.join('、')}`" />
       <div v-for="g in preview.groups" :key="g.group" class="pv-group">
@@ -105,7 +105,6 @@
         </el-form-item>
         <el-form-item label="黃色標示"><el-switch v-model="form.highlight" /></el-form-item>
         <el-form-item label="備註"><el-input v-model="form.note" type="textarea" :rows="2" /></el-form-item>
-        <el-form-item label="報告連結" prop="report_url"><el-input v-model="form.report_url" clearable placeholder="貼上 Google 雲端硬碟的分享連結" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">取消</el-button>
@@ -118,7 +117,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete, Document, Download, EditPen, Link, Plus, Search, Upload } from '@element-plus/icons-vue'
+import { Close, Delete, Download, EditPen, Plus, Search, Upload } from '@element-plus/icons-vue'
 import { api } from '@/api'
 import { GROUPS, buildSubjectWorkbook } from '@/lib/subjects'
 import { readSubjectExcel } from '@/lib/readSubjectExcel'
@@ -192,29 +191,42 @@ function safeUrl(v) {
     return ''
   }
 }
-const linkLabel = (v) => (/(^|\.)google\.com$/.test(new URL(safeUrl(v)).hostname) ? 'Google 雲端' : '開啟報告')
+/** 這位受試者的報告連結（只列出合法網址） */
+const reportsOf = (row) => (row.report_urls || []).map(safeUrl).filter(Boolean)
+const NO_COLUMN = '資料庫還沒有「報告」欄位，請先在 Supabase 執行 subject_reports.sql'
 
-async function editReport(row) {
+async function saveReports(row, urls, okText) {
+  const old = row.report_urls
+  row.report_urls = urls
+  try {
+    await api.update(TABLE, row.id, { report_urls: urls })
+    ElMessage.success(okText)
+  } catch (e) {
+    row.report_urls = old
+    ElMessage.error(/report_urls/.test(e.message) ? NO_COLUMN : e.message)
+  }
+}
+
+async function addReport(row) {
   let value
   try {
-    ;({ value } = await ElMessageBox.prompt(`${row.subject_code || ''} ${row.name} 的檢查報告連結（留空 = 移除連結）`, '報告連結', {
-      inputValue: row.report_url || '',
+    ;({ value } = await ElMessageBox.prompt(`貼上 ${row.subject_code || ''} ${row.name} 的報告連結（例如 Google 雲端硬碟的分享連結）`, `新增報告${reportsOf(row).length + 1}`, {
       inputPlaceholder: 'https://drive.google.com/…',
-      inputValidator: (v) => !String(v || '').trim() || !!safeUrl(v) || URL_HINT,
-      confirmButtonText: '儲存',
+      inputValidator: (v) => !!safeUrl(v) || URL_HINT,
+      confirmButtonText: '新增',
       cancelButtonText: '取消'
     }))
   } catch { return }
-  const url = safeUrl(value) || null
-  const old = row.report_url
-  row.report_url = url
+  await saveReports(row, [...reportsOf(row), safeUrl(value)], `已新增報告${reportsOf(row).length + 1}`)
+}
+
+async function removeReport(row, i) {
   try {
-    await api.update(TABLE, row.id, { report_url: url })
-    ElMessage.success(url ? '已儲存報告連結' : '已移除報告連結')
-  } catch (e) {
-    row.report_url = old
-    ElMessage.error(/report_url/.test(e.message) ? '資料庫還沒有「報告」欄位，請先在 Supabase 執行 subject_reports.sql' : e.message)
-  }
+    await ElMessageBox.confirm(`確定刪除 ${row.subject_code || ''} ${row.name} 的「報告${i + 1}」連結？（Google 雲端硬碟上的檔案不會被刪除）`, '刪除報告連結', {
+      type: 'warning', confirmButtonText: '刪除', cancelButtonText: '取消', confirmButtonClass: 'el-button--danger'
+    })
+  } catch { return }
+  await saveReports(row, reportsOf(row).filter((_, j) => j !== i), '已刪除報告連結')
 }
 
 async function toggleHighlight(row) {
@@ -301,12 +313,11 @@ async function confirmImport() {
 const dialog = ref(false)
 const saving = ref(false)
 const formRef = ref()
-const empty = () => ({ id: null, group_name: group.value, subject_code: '', name: '', age: null, tags: [], highlight: false, note: '', report_url: '' })
+const empty = () => ({ id: null, group_name: group.value, subject_code: '', name: '', age: null, tags: [], highlight: false, note: '', report_urls: [] })
 const form = ref(empty())
 const rules = {
   subject_code: [{ required: true, message: '請輸入受試者編號', trigger: 'blur' }],
-  name: [{ required: true, message: '請輸入姓名', trigger: 'blur' }],
-  report_url: [{ validator: (_, v, cb) => (!String(v || '').trim() || safeUrl(v) ? cb() : cb(new Error(URL_HINT))), trigger: 'blur' }]
+  name: [{ required: true, message: '請輸入姓名', trigger: 'blur' }]
 }
 
 function openDialog(row) {
@@ -321,7 +332,6 @@ async function submit() {
   const { id, created_at, ...data } = form.value
   data.subject_code = data.subject_code.trim().toUpperCase()
   data.name = data.name.trim()
-  data.report_url = safeUrl(data.report_url) || null
   try {
     if (id) await api.update(TABLE, id, data)
     else await api.create(TABLE, data)
@@ -349,8 +359,12 @@ onMounted(load)
 .tag-checks { display: flex; flex-direction: column; align-items: flex-start; }
 :deep(.hl-row) td.el-table__cell { background: #fff3b0 !important; }
 .hint { margin: 8px 0 0; }
-.report-link { display: inline-flex; align-items: center; gap: 4px; color: #409eff; text-decoration: none; font-size: 13px; vertical-align: middle; }
-.report-link:hover { text-decoration: underline; }
+.reports { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rep-btn { display: inline-flex; align-items: center; border: 1px solid #a0cfff; background: #ecf5ff; border-radius: 4px; font-size: 12px; overflow: hidden; }
+.rep-btn a { color: #409eff; text-decoration: none; padding: 2px 6px 2px 8px; }
+.rep-btn a:hover { background: #d9ecff; }
+.rep-btn button { border: none; border-left: 1px solid #a0cfff; background: transparent; color: #909399; cursor: pointer; padding: 3px 4px; display: inline-flex; }
+.rep-btn button:hover { background: #fef0f0; color: #f56c6c; }
 .pv-group { padding: 10px 0; border-bottom: 1px solid #ebeef5; }
 .pv-group:last-of-type { border-bottom: none; }
 .warns { margin: 6px 0 0 24px; padding: 0; list-style: none; color: #b88230; font-size: 13px; }

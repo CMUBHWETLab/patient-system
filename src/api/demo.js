@@ -117,7 +117,7 @@ function importSubjectsInto(db, group, rows) {
       note: prev?.note || null,
       tags: prev?.tags || [],
       highlight: !!prev?.highlight,
-      report_url: prev?.report_url || null
+      report_urls: prev?.report_urls || []
     })
   }
   return rows.length

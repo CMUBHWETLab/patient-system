@@ -121,7 +121,7 @@ create table if not exists subjects (
   note         text
 );
 alter table subjects add column if not exists highlight boolean not null default false;
-alter table subjects add column if not exists report_url text;  -- 檢查報告連結（例如 Google 雲端硬碟）
+alter table subjects add column if not exists report_urls text[] not null default '{}';  -- 檢查報告連結（例如 Google 雲端硬碟），可以有多份
 create index if not exists idx_subjects_group on subjects(group_name);
 create index if not exists idx_subjects_name on subjects(name);
 
@@ -135,14 +135,14 @@ declare
   v_old   jsonb;
   v_count integer;
 begin
-  select coalesce(jsonb_object_agg(subject_code, jsonb_build_object('note', note, 'tags', to_jsonb(tags), 'highlight', highlight, 'report_url', report_url)), '{}'::jsonb)
+  select coalesce(jsonb_object_agg(subject_code, jsonb_build_object('note', note, 'tags', to_jsonb(tags), 'highlight', highlight, 'report_urls', to_jsonb(report_urls))), '{}'::jsonb)
     into v_old
     from subjects
    where group_name = p_group and subject_code is not null;
 
   delete from subjects where group_name = p_group;
 
-  insert into subjects (group_name, subject_code, name, age, note, tags, highlight, report_url)
+  insert into subjects (group_name, subject_code, name, age, note, tags, highlight, report_urls)
   select p_group,
          nullif(r->>'subject_code', ''),
          r->>'name',
@@ -150,7 +150,7 @@ begin
          v_old -> (r->>'subject_code') ->> 'note',
          coalesce(array(select jsonb_array_elements_text(v_old -> (r->>'subject_code') -> 'tags')), '{}'::text[]),
          coalesce((v_old -> (r->>'subject_code') ->> 'highlight')::boolean, false),
-         v_old -> (r->>'subject_code') ->> 'report_url'
+         coalesce(array(select jsonb_array_elements_text(v_old -> (r->>'subject_code') -> 'report_urls')), '{}'::text[])
     from jsonb_array_elements(p_rows) r;
   get diagnostics v_count = row_count;
   return v_count;
