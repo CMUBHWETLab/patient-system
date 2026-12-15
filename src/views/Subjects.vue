@@ -43,8 +43,10 @@
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column prop="note" label="備註" width="120" show-overflow-tooltip />
-      <el-table-column label="操作" width="170" fixed="right">
+      <el-table-column label="備註" min-width="220">
+        <template #default="{ row }"><div class="note">{{ row.note }}</div></template>
+      </el-table-column>
+      <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">
           <el-button link type="warning" @click="toggleHighlight(row)">{{ row.highlight ? '取消標示' : '標示' }}</el-button>
           <el-button link type="primary" @click="openDialog(row)">編輯</el-button>
@@ -92,7 +94,7 @@
 
     <!-- 新增 / 編輯 -->
     <el-dialog v-model="dialog" :title="form.id ? '編輯受試者' : '新增受試者'" width="min(480px, 94vw)">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px" @submit.prevent @keydown.enter="onEnter">
         <el-form-item label="組別">
           <el-radio-group v-model="form.group_name">
             <el-radio-button v-for="g in GROUPS" :key="g" :value="g">{{ g }}</el-radio-button>
@@ -107,7 +109,7 @@
           </el-checkbox-group>
         </el-form-item>
         <el-form-item label="黃色標示"><el-switch v-model="form.highlight" /></el-form-item>
-        <el-form-item label="備註"><el-input v-model="form.note" type="textarea" :rows="2" /></el-form-item>
+        <el-form-item label="備註"><el-input v-model="form.note" type="textarea" :autosize="{ minRows: 2, maxRows: 8 }" placeholder="按 Enter 儲存，Shift + Enter 換行" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">取消</el-button>
@@ -329,6 +331,13 @@ function openDialog(row) {
   formRef.value?.clearValidate()
 }
 
+/** Enter = 儲存；Shift + Enter 在備註換行；中文輸入法選字時的 Enter 不算 */
+function onEnter(e) {
+  if (e.isComposing || e.keyCode === 229 || e.shiftKey) return
+  e.preventDefault()
+  if (!saving.value) submit()
+}
+
 async function submit() {
   if (!(await formRef.value.validate().catch(() => false))) return
   saving.value = true
@@ -362,6 +371,7 @@ onMounted(load)
 .tag-checks { display: flex; flex-direction: column; align-items: flex-start; }
 :deep(.hl-row) td.el-table__cell { background: #fff3b0 !important; }
 .hint { margin: 8px 0 0; }
+.note { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
 .reports { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 2px 0; }
 .rep-btn { display: inline-flex; align-items: center; border: 1px solid #a0cfff; background: #ecf5ff; border-radius: 4px; font-size: 12px; overflow: hidden; }
 .rep-btn a { color: #409eff; text-decoration: none; padding: 2px 6px 2px 8px; }
