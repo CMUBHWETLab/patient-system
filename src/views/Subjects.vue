@@ -22,7 +22,6 @@
         <el-button type="success" :icon="Upload" :loading="parsing">匯入 Excel</el-button>
       </el-upload>
       <el-button :icon="Download" :disabled="!rows.length" :loading="downloading" @click="downloadExcel">下載 Excel</el-button>
-      <el-button :icon="Link" :disabled="!rows.length" @click="openBulk">批次加入報告</el-button>
       <el-button type="primary" :icon="Plus" @click="openDialog()">新增受試者</el-button>
       <el-button type="danger" plain :icon="Delete" :disabled="!countOf(group)" @click="removeAll">刪除全部</el-button>
     </div>
@@ -55,11 +54,14 @@
       <el-table-column label="報告" width="130" fixed="right">
         <template #default="{ row }">
           <div class="reports">
-            <span v-for="(u, i) in reportsOf(row)" :key="i" class="rep-btn">
-              <a :href="u" target="_blank" rel="noopener noreferrer" :title="u">報告{{ i + 1 }}</a>
-              <button type="button" title="刪除這個報告連結" @click="removeReport(row, i)"><el-icon><Close /></el-icon></button>
-            </span>
-            <el-button link type="primary" size="small" :icon="Plus" :title="'新增報告連結'" @click="addReport(row)">{{ reportsOf(row).length ? '' : '新增連結' }}</el-button>
+            <div v-for="(u, i) in reportsOf(row)" :key="i" class="rep-line">
+              <span class="rep-btn">
+                <a :href="u" target="_blank" rel="noopener noreferrer" :title="u">報告{{ i + 1 }}</a>
+                <button type="button" title="刪除這個報告連結" @click="removeReport(row, i)"><el-icon><Close /></el-icon></button>
+              </span>
+              <button v-if="i === reportsOf(row).length - 1" type="button" class="rep-add" title="新增報告連結" @click="addReport(row)"><el-icon><Plus /></el-icon></button>
+            </div>
+            <el-button v-if="!reportsOf(row).length" link type="primary" size="small" :icon="Plus" @click="addReport(row)">新增連結</el-button>
           </div>
         </template>
       </el-table-column>
@@ -85,50 +87,6 @@
       <template #footer>
         <el-button @click="preview.show = false">取消</el-button>
         <el-button type="primary" :loading="importing" :disabled="!preview.groups.some((g) => g.selected)" @click="confirmImport">匯入</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 批次加入報告連結 -->
-    <el-dialog v-model="bulk.show" title="批次加入報告連結" width="min(860px, 96vw)" top="6vh">
-      <p class="muted bulk-help">
-        一行一個連結，同一行要有<b>受試者編號</b>（或含編號的檔名，例如 活動與睡眠健康報告_PBMLLD001A.pdf）。編號結尾沒有字母 = 報告1、A = 報告2、B = 報告3，貼上的順序不重要。可以直接從 Google 試算表複製「檔名、連結」兩欄貼上，三組可以混在一起。
-        已經有的連結會略過，新的連結接在原有報告後面（例如原本有報告1，新加的就是報告2）。
-      </p>
-      <el-input v-model="bulk.text" type="textarea" :rows="8" class="mono-input"
-        placeholder="活動與睡眠健康報告_PBMLLD001.pdf	https://drive.google.com/file/d/…/view&#10;活動與睡眠健康報告_PBMLLD001A.pdf	https://drive.google.com/file/d/…/view&#10;LLD002 https://drive.google.com/file/d/…/view" />
-      <details class="bulk-how">
-        <summary>怎麼一次取得 Google 雲端硬碟資料夾裡全部檔案的連結？</summary>
-        <ol>
-          <li>報告檔名要包含受試者編號，例如 <code>活動與睡眠健康報告_PBMLLD001.pdf</code>（報告1）、<code>活動與睡眠健康報告_PBMLLD001A.pdf</code>（報告2）；編號結尾的 A、B… 代表第 2、3 次。</li>
-          <li>開一個新的 Google 試算表 →「擴充功能」→「Apps Script」，貼上下面的程式。</li>
-          <li>把 <code>資料夾ID</code> 換成報告資料夾網址最後那一串（<code>drive.google.com/drive/folders/</code> 後面），按「執行」並同意授權。</li>
-          <li>試算表會列出「檔名、連結」，全選這兩欄複製，貼到上面的框。</li>
-        </ol>
-        <pre class="code">{{ APPS_SCRIPT }}</pre>
-        <el-button size="small" @click="copyScript">複製程式</el-button>
-      </details>
-
-      <template v-if="bulkResult.items.length">
-        <div class="bulk-sum">
-          <el-tag type="success">新增 {{ bulkAdd }} 個連結（{{ bulkResult.plan.size }} 位受試者）</el-tag>
-          <el-tag v-if="bulkCount('dup')" type="info">已存在略過 {{ bulkCount('dup') }}</el-tag>
-          <el-tag v-if="bulkCount('no-subject')" type="warning">名單沒有這個編號 {{ bulkCount('no-subject') }}</el-tag>
-          <el-tag v-if="bulkCount('no-code') + bulkCount('no-url')" type="danger">看不懂 {{ bulkCount('no-code') + bulkCount('no-url') }}</el-tag>
-        </div>
-        <el-table :data="bulkResult.items" size="small" max-height="260" class="bulk-table">
-          <el-table-column prop="no" label="行" width="50" />
-          <el-table-column label="受試者" width="150">
-            <template #default="{ row: it }">{{ it.subject ? `${it.subject.subject_code} ${it.subject.name}` : it.code || '—' }}</template>
-          </el-table-column>
-          <el-table-column label="結果" width="180">
-            <template #default="{ row: it }"><span :class="'st-' + it.status">{{ it.status === 'add' ? `✓ 新增為報告${it.reportNo}` : STATUS_TEXT[it.status] }}</span></template>
-          </el-table-column>
-          <el-table-column prop="text" label="內容" show-overflow-tooltip />
-        </el-table>
-      </template>
-      <template #footer>
-        <el-button @click="bulk.show = false">取消</el-button>
-        <el-button type="primary" :loading="bulk.saving" :disabled="!bulkAdd" @click="saveBulk">加入 {{ bulkAdd }} 個連結</el-button>
       </template>
     </el-dialog>
 
@@ -162,13 +120,12 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Close, Delete, Download, EditPen, Link, Plus, Search, Upload } from '@element-plus/icons-vue'
+import { Close, Delete, Download, EditPen, Plus, Search, Upload } from '@element-plus/icons-vue'
 import { api } from '@/api'
 import { GROUPS, buildSubjectWorkbook } from '@/lib/subjects'
 import { readSubjectExcel } from '@/lib/readSubjectExcel'
 import { TAGS, tagList } from '@/lib/tags'
 import { fmtDate } from '@/lib/dates'
-import { parseReportLines, safeUrl } from '@/lib/reportLinks'
 import { saveBlob } from '@/lib/download'
 
 const TABLE = 'subjects'
@@ -227,6 +184,16 @@ async function setTags(row, tags) {
 
 // ---------- 報告連結（例如 Google 雲端硬碟），只接受 http／https 網址 ----------
 const URL_HINT = '請貼上 http:// 或 https:// 開頭的網址'
+function safeUrl(v) {
+  const t = String(v || '').trim()
+  if (!t) return ''
+  try {
+    const u = new URL(t)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : ''
+  } catch {
+    return ''
+  }
+}
 /** 這位受試者的報告連結（只列出合法網址） */
 const reportsOf = (row) => (row.report_urls || []).map(safeUrl).filter(Boolean)
 const NO_COLUMN = '資料庫還沒有「報告」欄位，請先在 Supabase 執行 subject_reports.sql'
@@ -263,54 +230,6 @@ async function removeReport(row, i) {
     })
   } catch { return }
   await saveReports(row, reportsOf(row).filter((_, j) => j !== i), '已刪除報告連結')
-}
-
-// ---------- 批次加入報告連結 ----------
-const bulk = reactive({ show: false, text: '', saving: false })
-const bulkResult = computed(() => parseReportLines(bulk.text, rows.value))
-const bulkAdd = computed(() => [...bulkResult.value.plan.values()].reduce((n, p) => n + p.add.length, 0))
-const bulkCount = (st) => bulkResult.value.items.filter((i) => i.status === st).length
-const STATUS_TEXT = { add: '✓ 新增', dup: '已經有這個連結', 'no-subject': '名單裡沒有這個編號', 'no-code': '找不到受試者編號', 'no-url': '找不到網址' }
-function openBulk() {
-  bulk.text = ''
-  bulk.show = true
-}
-async function saveBulk() {
-  bulk.saving = true
-  let done = 0
-  try {
-    for (const { subject, add } of bulkResult.value.plan.values()) {
-      const urls = [...reportsOf(subject), ...add]
-      await api.update(TABLE, subject.id, { report_urls: urls })
-      subject.report_urls = urls
-      done += add.length
-    }
-    ElMessage.success(`已加入 ${done} 個報告連結`)
-    bulk.show = false
-  } catch (e) {
-    ElMessage.error(`加入失敗（已完成 ${done} 個）：${/report_urls/.test(e.message) ? NO_COLUMN : e.message}`)
-    load()
-  } finally {
-    bulk.saving = false
-  }
-}
-const APPS_SCRIPT = `function listReports() {
-  const folder = DriveApp.getFolderById('資料夾ID')
-  const sheet = SpreadsheetApp.getActiveSheet()
-  const rows = [['檔名', '連結']]
-  const walk = (f) => {
-    const files = f.getFiles()
-    while (files.hasNext()) { const x = files.next(); rows.push([x.getName(), x.getUrl()]) }
-    const subs = f.getFolders()
-    while (subs.hasNext()) walk(subs.next())
-  }
-  walk(folder)
-  rows.splice(1, rows.length, ...rows.slice(1).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })))
-  sheet.clear()
-  sheet.getRange(1, 1, rows.length, 2).setValues(rows)
-}`
-async function copyScript() {
-  try { await navigator.clipboard.writeText(APPS_SCRIPT); ElMessage.success('已複製') } catch { ElMessage.error('複製失敗，請手動選取') }
 }
 
 async function toggleHighlight(row) {
@@ -443,24 +362,16 @@ onMounted(load)
 .tag-checks { display: flex; flex-direction: column; align-items: flex-start; }
 :deep(.hl-row) td.el-table__cell { background: #fff3b0 !important; }
 .hint { margin: 8px 0 0; }
-.bulk-help { margin: 0 0 10px; line-height: 1.7; }
-.mono-input :deep(textarea) { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
-.bulk-how { margin: 10px 0; font-size: 13px; color: #606266; }
-.bulk-how summary { cursor: pointer; color: #409eff; }
-.bulk-how ol { margin: 8px 0; padding-left: 20px; line-height: 1.8; }
-.bulk-how code { background: #f4f4f5; padding: 0 4px; border-radius: 3px; }
-.code { background: #f7f8fa; border: 1px solid #ebeef5; border-radius: 6px; padding: 10px 12px; font-size: 12px; overflow-x: auto; margin: 6px 0 8px; }
-.bulk-sum { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 8px; }
-.st-add { color: #67c23a; font-weight: 600; }
-.st-dup { color: #909399; }
-.st-no-subject { color: #e6a23c; }
-.st-no-code, .st-no-url { color: #f56c6c; }
 .reports { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 2px 0; }
 .rep-btn { display: inline-flex; align-items: center; border: 1px solid #a0cfff; background: #ecf5ff; border-radius: 4px; font-size: 12px; overflow: hidden; }
 .rep-btn a { color: #409eff; text-decoration: none; padding: 2px 6px 2px 8px; }
 .rep-btn a:hover { background: #d9ecff; }
 .rep-btn button { border: none; border-left: 1px solid #a0cfff; background: transparent; color: #909399; cursor: pointer; padding: 3px 4px; display: inline-flex; }
 .rep-btn button:hover { background: #fef0f0; color: #f56c6c; }
+.rep-line { display: inline-flex; align-items: center; gap: 4px; }
+.rep-add { border: none; background: transparent; color: #409eff; cursor: pointer; padding: 2px; display: inline-flex; border-radius: 4px; opacity: 0; transition: opacity 0.12s; }
+.rep-add:hover { background: #ecf5ff; }
+:deep(.el-table__row:hover) .rep-add, .rep-add:focus-visible { opacity: 1; }
 .pv-group { padding: 10px 0; border-bottom: 1px solid #ebeef5; }
 .pv-group:last-of-type { border-bottom: none; }
 .warns { margin: 6px 0 0 24px; padding: 0; list-style: none; color: #b88230; font-size: 13px; }
