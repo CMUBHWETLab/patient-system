@@ -51,7 +51,7 @@
           <el-button link type="danger" @click="remove(row)">刪除</el-button>
         </template>
       </el-table-column>
-      <el-table-column label="報告" width="230" fixed="right">
+      <el-table-column label="報告" width="130" fixed="right">
         <template #default="{ row }">
           <div class="reports">
             <span v-for="(u, i) in reportsOf(row)" :key="i" class="rep-btn">
@@ -359,7 +359,7 @@ onMounted(load)
 .tag-checks { display: flex; flex-direction: column; align-items: flex-start; }
 :deep(.hl-row) td.el-table__cell { background: #fff3b0 !important; }
 .hint { margin: 8px 0 0; }
-.reports { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.reports { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 2px 0; }
 .rep-btn { display: inline-flex; align-items: center; border: 1px solid #a0cfff; background: #ecf5ff; border-radius: 4px; font-size: 12px; overflow: hidden; }
 .rep-btn a { color: #409eff; text-decoration: none; padding: 2px 6px 2px 8px; }
 .rep-btn a:hover { background: #d9ecff; }
