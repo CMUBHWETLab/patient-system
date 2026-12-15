@@ -27,10 +27,10 @@
     </div>
 
     <el-table v-loading="loading" :data="shownRows" :row-class-name="({ row }) => (row.highlight ? 'hl-row' : '')" empty-text="這個組別還沒有名單，可以匯入 Excel 或手動新增">
-      <el-table-column prop="subject_code" label="受試者編號" width="130" sortable />
-      <el-table-column prop="name" label="姓名" min-width="110" />
-      <el-table-column prop="age" label="年齡" width="80" align="center" sortable />
-      <el-table-column label="註記" min-width="200">
+      <el-table-column prop="subject_code" label="受試者編號" width="125" sortable />
+      <el-table-column prop="name" label="姓名" min-width="80" />
+      <el-table-column prop="age" label="年齡" width="85" align="center" sortable />
+      <el-table-column label="註記" min-width="150">
         <template #default="{ row }">
           <el-tag v-for="t in tagList(row.tags)" :key="t.label" :type="t.type" size="small" class="flag">{{ t.label }}</el-tag>
           <el-popover trigger="click" placement="bottom-start" :width="190">
@@ -43,17 +43,17 @@
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column label="備註" min-width="220">
+      <el-table-column label="備註" min-width="200">
         <template #default="{ row }"><div class="note">{{ row.note }}</div></template>
       </el-table-column>
-      <el-table-column label="操作" width="200" fixed="right">
+      <el-table-column label="操作" width="190">
         <template #default="{ row }">
           <el-button link type="warning" @click="toggleHighlight(row)">{{ row.highlight ? '取消標示' : '標示' }}</el-button>
           <el-button link type="primary" @click="openDialog(row)">編輯</el-button>
           <el-button link type="danger" @click="remove(row)">刪除</el-button>
         </template>
       </el-table-column>
-      <el-table-column label="報告" width="130" fixed="right">
+      <el-table-column label="報告" width="115">
         <template #default="{ row }">
           <div class="reports">
             <div v-for="(u, i) in reportsOf(row)" :key="i" class="rep-line">
