@@ -88,9 +88,11 @@
         </template>
       </el-table-column>
       <el-table-column prop="gender" label="性別" width="64" align="center" />
-      <el-table-column prop="age" label="年齡" width="64" align="center" />
+      <el-table-column label="年齡" width="70" align="center">
+        <template #default="{ row }"><span :class="{ senior: isSenior(row.age) }" :title="isSenior(row.age) ? '60 歲以上' : undefined">{{ row.age ?? '' }}</span></template>
+      </el-table-column>
       <el-table-column prop="chart_no" label="病歷號碼" width="110" />
-      <el-table-column label="註記" min-width="200">
+      <el-table-column label="註記" min-width="150">
         <template #default="{ row }">
           <el-tag v-for="t in tagList(row.tags)" :key="t.label" :type="t.type" size="small" class="flag">{{ t.label }}</el-tag>
           <el-popover trigger="click" placement="bottom-start" :width="190">
@@ -111,7 +113,7 @@
         </template>
       </el-table-column>
       <el-table-column prop="note" label="備註" min-width="140" show-overflow-tooltip />
-      <el-table-column label="操作" width="170" fixed="right">
+      <el-table-column label="操作" width="190" fixed="right">
         <template #default="{ row }">
           <el-button link type="warning" @click="toggleHighlight(row)">{{ row.highlight ? '取消標示' : '標示' }}</el-button>
           <el-button link type="primary" @click="openDialog(row)">編輯</el-button>
@@ -119,7 +121,7 @@
         </template>
       </el-table-column>
     </el-table>
-    <p class="muted hint">黃底 = 黃色標示（掛號名單上的灰底會自動標示，也可以按「標示」手動切換）</p>
+    <p class="muted hint">黃底 = 黃色標示（掛號名單上的灰底會自動標示，也可以按「標示」手動切換）；<span class="senior">紅框年齡</span> = 60 歲以上</p>
 
     <!-- 上傳 PDF 預覽 -->
     <el-dialog v-model="preview.show" title="確認匯入掛號名單" width="min(720px, 96vw)">
@@ -151,7 +153,9 @@
           <template #default="{ row }">{{ row.name || '（未報到）' }}</template>
         </el-table-column>
         <el-table-column prop="gender" label="性別" width="56" />
-        <el-table-column prop="age" label="年齡" width="56" />
+        <el-table-column label="年齡" width="60">
+          <template #default="{ row }"><span :class="{ senior: isSenior(row.age) }">{{ row.age ?? '' }}</span></template>
+        </el-table-column>
         <el-table-column prop="chart_no" label="病歷號碼" width="100" />
       </el-table>
       <template #footer>
@@ -237,6 +241,10 @@ const statusFilter = ref('')
 const tagFilter = ref('')
 
 const patientByChart = computed(() => new Map(patients.value.filter((p) => p.chart_no).map((p) => [p.chart_no, p])))
+
+/** 60 歲以上（含）的患者，年齡用紅框特別標出 */
+const SENIOR_AGE = 60
+const isSenior = (age) => age !== null && age !== '' && Number(age) >= SENIOR_AGE
 
 // 受試者比對：姓名相同、年齡差 1 歲以內
 const subjects = ref([])
@@ -576,6 +584,8 @@ onBeforeUnmount(() => clearInterval(timer))
 .tag-checks { display: flex; flex-direction: column; align-items: flex-start; }
 :deep(.hl-row) td.el-table__cell { background: #fff3b0 !important; }
 .hint { margin: 8px 0 0; }
+/* 60 歲以上（含）：年齡用紅框標出，黃底列上也看得清楚 */
+.senior { display: inline-block; min-width: 26px; padding: 0 5px; border: 1px solid #f89898; border-radius: 4px; background: #fef0f0; color: #e03e3e; font-weight: 600; line-height: 20px; }
 .status-select { width: 96px; }
 .st-已報到 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #409eff inset; }
 .st-已看診 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #67c23a inset; }
