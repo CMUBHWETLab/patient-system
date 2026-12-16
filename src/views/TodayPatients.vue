@@ -89,7 +89,7 @@
       </el-table-column>
       <el-table-column prop="gender" label="性別" width="64" align="center" />
       <el-table-column label="年齡" width="70" align="center">
-        <template #default="{ row }"><span :class="{ senior: isSenior(row.age) }">{{ row.age ?? '' }}</span></template>
+        <template #default="{ row }">{{ row.age ?? '' }}</template>
       </el-table-column>
       <el-table-column prop="chart_no" label="病歷號碼" width="110" />
       <el-table-column label="註記" min-width="150">
@@ -153,7 +153,7 @@
         </el-table-column>
         <el-table-column prop="gender" label="性別" width="56" />
         <el-table-column label="年齡" width="60">
-          <template #default="{ row }"><span :class="{ senior: isSenior(row.age) }">{{ row.age ?? '' }}</span></template>
+          <template #default="{ row }">{{ row.age ?? '' }}</template>
         </el-table-column>
         <el-table-column prop="chart_no" label="病歷號碼" width="100" />
       </el-table>
@@ -241,7 +241,7 @@ const tagFilter = ref('')
 
 const patientByChart = computed(() => new Map(patients.value.filter((p) => p.chart_no).map((p) => [p.chart_no, p])))
 
-/** 60 歲以上（含）的患者，年齡用紅框特別標出 */
+/** 60 歲以上（含）的患者自動黃色標示（匯入掛號名單、新增患者時） */
 const SENIOR_AGE = 60
 const isSenior = (age) => age !== null && age !== '' && Number(age) >= SENIOR_AGE
 
@@ -455,6 +455,7 @@ async function onPickFile(uploadFile) {
       ElMessage.error('這份檔案讀不到任何患者，請確認是「預約掛號名單」格式')
       return
     }
+    res.rows = res.rows.map((r) => (isSenior(r.age) ? { ...r, highlight: true } : r))
     Object.assign(preview, res, {
       file: markRaw(file), // 原始檔案，匯入時一起存起來供下載（markRaw：不要被 Vue 包成 Proxy）
       show: true,
@@ -529,6 +530,7 @@ async function submit() {
   saving.value = true
   const { id, created_at, ...rest } = form.value
   const data = { ...rest, chart_no: rest.chart_no || null, visit_date: id ? rest.visit_date : date.value }
+  if (!id && isSenior(data.age)) data.highlight = true
   try {
     if (id) await api.update('visits', id, data)
     else {
@@ -582,8 +584,6 @@ onBeforeUnmount(() => clearInterval(timer))
 .tag-edit { vertical-align: middle; }
 .tag-checks { display: flex; flex-direction: column; align-items: flex-start; }
 :deep(.hl-row) td.el-table__cell { background: #fff3b0 !important; }
-/* 60 歲以上（含）：年齡用紅框標出，黃底列上也看得清楚 */
-.senior { display: inline-block; min-width: 26px; padding: 0 5px; border: 1px solid #f89898; border-radius: 4px; background: #fef0f0; color: #e03e3e; font-weight: 600; line-height: 20px; }
 .status-select { width: 96px; }
 .st-已報到 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #409eff inset; }
 .st-已看診 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #67c23a inset; }
