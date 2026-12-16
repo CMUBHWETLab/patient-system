@@ -89,7 +89,7 @@
       </el-table-column>
       <el-table-column prop="gender" label="性別" width="64" align="center" />
       <el-table-column label="年齡" width="70" align="center">
-        <template #default="{ row }"><span :class="{ senior: isSenior(row.age) }" :title="isSenior(row.age) ? '60 歲以上' : undefined">{{ row.age ?? '' }}</span></template>
+        <template #default="{ row }"><span :class="{ senior: isSenior(row.age) }">{{ row.age ?? '' }}</span></template>
       </el-table-column>
       <el-table-column prop="chart_no" label="病歷號碼" width="110" />
       <el-table-column label="註記" min-width="150">
@@ -121,7 +121,6 @@
         </template>
       </el-table-column>
     </el-table>
-    <p class="muted hint">黃底 = 黃色標示（掛號名單上的灰底會自動標示，也可以按「標示」手動切換）；<span class="senior">紅框年齡</span> = 60 歲以上</p>
 
     <!-- 上傳 PDF 預覽 -->
     <el-dialog v-model="preview.show" title="確認匯入掛號名單" width="min(720px, 96vw)">
@@ -583,7 +582,6 @@ onBeforeUnmount(() => clearInterval(timer))
 .tag-edit { vertical-align: middle; }
 .tag-checks { display: flex; flex-direction: column; align-items: flex-start; }
 :deep(.hl-row) td.el-table__cell { background: #fff3b0 !important; }
-.hint { margin: 8px 0 0; }
 /* 60 歲以上（含）：年齡用紅框標出，黃底列上也看得清楚 */
 .senior { display: inline-block; min-width: 26px; padding: 0 5px; border: 1px solid #f89898; border-radius: 4px; background: #fef0f0; color: #e03e3e; font-weight: 600; line-height: 20px; }
 .status-select { width: 96px; }
