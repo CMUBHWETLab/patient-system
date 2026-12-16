@@ -369,7 +369,9 @@ onMounted(load)
 .flag { margin: 2px 4px 2px 0; }
 .tag-edit { vertical-align: middle; }
 .tag-checks { display: flex; flex-direction: column; align-items: flex-start; }
-:deep(.hl-row) td.el-table__cell { background: #fff3b0 !important; }
+/* 黃色標示列：整列（含儲存格之間的縫隙）都設成黃色，滑過時也一樣，在 125%／150% 縮放的螢幕上才不會出現線條 */
+:deep(.el-table__body tr.hl-row) { --el-table-tr-bg-color: #fff3b0; --el-table-row-hover-bg-color: #fff3b0; background-color: #fff3b0; }
+:deep(.el-table__body tr.hl-row > td.el-table__cell) { background-color: #fff3b0 !important; }
 .hint { margin: 8px 0 0; }
 .note { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
 .reports { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 2px 0; }
