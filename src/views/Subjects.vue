@@ -33,12 +33,12 @@
       <el-table-column label="註記" min-width="150">
         <template #default="{ row }">
           <el-tag v-for="t in tagList(row.tags)" :key="t.label" :type="t.type" size="small" class="flag">{{ t.label }}</el-tag>
-          <el-popover trigger="click" placement="bottom-start" :width="190">
+          <el-popover trigger="click" placement="bottom-start" :width="230">
             <template #reference>
               <el-button link size="small" :icon="EditPen" class="tag-edit" title="編輯註記" />
             </template>
             <el-checkbox-group :model-value="row.tags || []" class="tag-checks" @change="(v) => setTags(row, v)">
-              <el-checkbox v-for="t in TAGS" :key="t.label" :value="t.label">{{ t.label }}</el-checkbox>
+              <el-checkbox v-for="t in tagOptions(row.tags)" :key="t" :value="t">{{ t }}</el-checkbox>
             </el-checkbox-group>
           </el-popover>
         </template>
@@ -105,7 +105,7 @@
         <el-form-item label="年齡"><el-input-number v-model="form.age" :min="0" :max="130" :precision="0" /></el-form-item>
         <el-form-item label="註記">
           <el-checkbox-group v-model="form.tags">
-            <el-checkbox v-for="t in TAGS" :key="t.label" :value="t.label">{{ t.label }}</el-checkbox>
+            <el-checkbox v-for="t in tagOptions(form.tags)" :key="t" :value="t">{{ t }}</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
         <el-form-item label="黃色標示"><el-switch v-model="form.highlight" /></el-form-item>
@@ -126,7 +126,7 @@ import { Close, Delete, Download, EditPen, Plus, Search, Upload } from '@element
 import { api } from '@/api'
 import { GROUPS, buildSubjectWorkbook } from '@/lib/subjects'
 import { readSubjectExcel } from '@/lib/readSubjectExcel'
-import { TAGS, tagList } from '@/lib/tags'
+import { TAGS, tagList, tagOptions } from '@/lib/tags'
 import { fmtDate } from '@/lib/dates'
 import { saveBlob } from '@/lib/download'
 
