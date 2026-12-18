@@ -77,8 +77,8 @@
     </div>
 
     <el-table v-loading="loading" :data="shownRows" :row-class-name="({ row }) => (row.highlight ? 'hl-row' : '')" empty-text="這個時段還沒有名單，可以上傳掛號名單或手動新增">
-      <el-table-column prop="clinic_no" label="診號" width="70" align="center" />
-      <el-table-column label="姓名" min-width="120">
+      <el-table-column prop="clinic_no" label="診號" width="60" align="center" />
+      <el-table-column label="姓名" min-width="100">
         <template #default="{ row }">
           <span v-if="row.name">{{ row.name }}</span>
           <span v-else class="muted">（未報到）</span>
@@ -87,12 +87,12 @@
           </el-tooltip>
         </template>
       </el-table-column>
-      <el-table-column prop="gender" label="性別" width="64" align="center" />
-      <el-table-column label="年齡" width="70" align="center">
+      <el-table-column prop="gender" label="性別" width="56" align="center" />
+      <el-table-column label="年齡" width="60" align="center">
         <template #default="{ row }">{{ row.age ?? '' }}</template>
       </el-table-column>
-      <el-table-column prop="chart_no" label="病歷號碼" width="110" />
-      <el-table-column label="註記" min-width="150">
+      <el-table-column prop="chart_no" label="病歷號碼" width="100" />
+      <el-table-column label="註記" min-width="130">
         <template #default="{ row }">
           <el-tag v-for="t in tagList(row.tags)" :key="t.label" :type="t.type" size="small" class="flag">{{ t.label }}</el-tag>
           <el-popover trigger="click" placement="bottom-start" :width="230">
@@ -112,8 +112,10 @@
           </el-select>
         </template>
       </el-table-column>
-      <el-table-column prop="note" label="備註" min-width="140" show-overflow-tooltip />
-      <el-table-column label="操作" width="190" fixed="right">
+      <el-table-column label="備註" min-width="160">
+        <template #default="{ row }"><div class="note">{{ row.note }}</div></template>
+      </el-table-column>
+      <el-table-column label="操作" width="180" fixed="right">
         <template #default="{ row }">
           <el-button link type="warning" @click="toggleHighlight(row)">{{ row.highlight ? '取消標示' : '標示' }}</el-button>
           <el-button link type="primary" @click="openDialog(row)">編輯</el-button>
@@ -588,6 +590,7 @@ onBeforeUnmount(() => clearInterval(timer))
 :deep(.el-table__body tr.hl-row > td.el-table__cell) { background-color: #fff3b0 !important; }
 /* 滑鼠滑過時顏色直接切換，不要 0.25 秒的漸變（漸變途中在部分螢幕上會短暫閃出線條） */
 :deep(.el-table__body td.el-table__cell) { transition: none; }
+.note { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
 .status-select { width: 96px; }
 .st-已報到 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #409eff inset; }
 .st-已看診 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #67c23a inset; }
