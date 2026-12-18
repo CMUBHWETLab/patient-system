@@ -58,7 +58,7 @@
 .rpt .chip:not(.on) .dot { opacity: 0.35; }
 .rpt .chip.ghost { font-weight: 500; }
 .rpt .nav-links { display: flex; gap: 2px; flex-wrap: wrap; flex: 1; }
-.rpt .nav-links a { cursor: pointer; color: var(--text-muted); font-size: 13px; font-weight: 500; padding: 5px 10px; border-radius: 8px; }
+.rpt .nav-links a { cursor: pointer; color: var(--text-muted); font-size: 13px; font-weight: 500; padding: 5px 10px; border-radius: 8px; white-space: nowrap; }
 .rpt .nav-links a:hover { background: var(--surface-alt); color: var(--text); }
 .rpt .dpi-input { width: 200px; }
 .rpt .wear-input { width: 215px; }
@@ -131,3 +131,13 @@
 
 @media (max-width: 1100px) { .rpt .kpi-grid { grid-template-columns: repeat(2, 1fr); } .rpt .grid-2, .rpt .grid-heat { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .rpt .kpi-grid { grid-template-columns: 1fr; } .rpt .hero { padding: 22px 18px; } .rpt .hero h1 { font-size: 21px; } }
+
+/* 手機／窄螢幕：導覽列不固定在上方（太高會擋住內容）、區段連結橫向捲動、輸入框滿版、頁面不能左右拖動 */
+@media (max-width: 768px) {
+  .rpt { overflow-x: clip; }
+  .rpt .navbar { position: static; flex-direction: column; align-items: stretch; gap: 8px; }
+  .rpt .navbar > * { min-width: 0; max-width: 100%; }
+  .rpt .nav-links { flex: none; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .rpt .wear-input, .rpt .dpi-input { width: 100%; }
+  .rpt .section { scroll-margin-top: 12px; }
+}
