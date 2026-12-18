@@ -269,13 +269,12 @@ export async function listVisitDates() {
   return delay([...new Set(load().visits.map((v) => v.visit_date))].sort())
 }
 
-/** 自動清除：刪除在 iso 時間點之前上傳的名單與原始 PDF，回傳刪除筆數 */
-export async function purgeBefore(iso) {
+/** 自動清除：看診日期 ≤ date（'YYYY-MM-DD'）的名單與原始掛號名單 */
+export async function purgeVisitsThrough(date) {
   const db = load()
-  const t = Date.parse(iso)
   const before = db.visits.length
-  db.visits = db.visits.filter((v) => Date.parse(v.created_at) >= t)
-  const files = filesOf(db).filter((f) => Date.parse(f.created_at) < t)
+  db.visits = db.visits.filter((v) => !(v.visit_date <= date))
+  const files = filesOf(db).filter((f) => f.visit_date <= date)
   for (const f of files) await deleteFile(f.storage_path).catch(() => {})
   db.schedule_files = filesOf(db).filter((f) => !files.includes(f))
   save(db)

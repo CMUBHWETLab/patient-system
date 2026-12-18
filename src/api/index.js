@@ -94,14 +94,15 @@ const remote = {
   },
 
   /** 自動清除：刪除在 iso 時間點之前上傳的名單與原始 PDF，回傳刪除筆數 */
-  async purgeBefore(iso) {
-    const files = await run(supabase.from('schedule_files').select('id, storage_path').lt('created_at', iso))
+  /** 自動清除：看診日期 ≤ date（'YYYY-MM-DD'）的名單與原始掛號名單；提前上傳、還沒到看診日的會保留 */
+  async purgeVisitsThrough(date) {
+    const files = await run(supabase.from('schedule_files').select('id, storage_path').lte('visit_date', date))
     if (files.length) {
       const { error } = await supabase.storage.from(BUCKET).remove(files.map((f) => f.storage_path))
       if (error) throw new Error(error.message)
       await run(supabase.from('schedule_files').delete().in('id', files.map((f) => f.id)))
     }
-    const visits = await run(supabase.from('visits').delete().lt('created_at', iso).select('id'))
+    const visits = await run(supabase.from('visits').delete().lte('visit_date', date).select('id'))
     return visits.length + files.length
   },
 

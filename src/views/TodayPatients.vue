@@ -230,7 +230,7 @@ const nowSession = computed(() => sessionOf(now.value))
 const follow = ref(true) // true = 自動顯示目前的名單（日期與時段自動選）
 const date = ref(nowDate.value)
 const session = ref('上午')
-const listDates = ref([]) // 目前有名單的日期（名單保留到每天 18:00 自動清除）
+const listDates = ref([]) // 目前有名單的日期（名單保留到看診日之後的週一／週四 18:00 自動清除）
 
 const visits = ref([])
 const patients = ref([])
@@ -316,7 +316,7 @@ async function backToNow() {
   await applyAuto()
 }
 
-// 每天 18:00 自動清除名單後，重新整理畫面
+// 週一／週四 18:00 自動清除名單後，重新整理畫面
 watch(purgeVersion, () => (follow.value ? applyAuto() : api.listVisitDates().then((d) => { listDates.value = d; load() })))
 
 // ---------- 資料 ----------
@@ -485,7 +485,7 @@ async function confirmImport() {
     }
     ElMessage[fileNote ? 'warning' : 'success'](`已匯入 ${n} 筆（${isoToRoc(preview.date)} ${preview.session}）${fileNote}`)
     preview.show = false
-    // 切到剛匯入的名單；名單會一直保留，直到手動刪除或 18:00 自動清除
+    // 切到剛匯入的名單；名單會一直保留，直到手動刪除或週一／週四 18:00 自動清除
     listDates.value = await api.listVisitDates().catch(() => listDates.value)
     date.value = preview.date
     session.value = preview.session

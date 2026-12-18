@@ -108,7 +108,7 @@ function onResize() {
   if (m !== isMobile.value) collapsed.value = m
   isMobile.value = m
 }
-// 每天 18:00 自動清除全部看診名單與資料暫存區：登入後馬上檢查一次，之後每分鐘檢查
+// 自動清除（看診名單：週一、週四 18:00；資料暫存區：每天 18:00）：登入後馬上檢查一次，之後每分鐘檢查
 let purgeTimer
 onMounted(() => {
   onResize()
