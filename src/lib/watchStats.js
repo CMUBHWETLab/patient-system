@@ -69,8 +69,6 @@ export function visitOf(code) {
 
 /** 配戴率欄位可能的表頭寫法 */
 const WEAR_ALIASES = ['配戴率(%)', '配戴率', '配戴率%', 'wear(%)', 'wear', 'wearrate', 'weartime(%)', 'wear_time_pct']
-/** 姓名欄（不保存） */
-const NAME_HEADERS = ['名字', '姓名', 'name', '受試者姓名', '病患姓名', '患者姓名']
 
 /** 配戴率（%）：0–100 的數字；N/A、空白、超出範圍回傳 null */
 export function toWear(v) {
@@ -78,17 +76,10 @@ export function toWear(v) {
   return n == null || n < 0 || n > 100 ? null : n
 }
 
-/** 原始儲存格 → 可存成 JSON 的值（日期轉成 YYYY/MM/DD 文字） */
-function rawCell(v) {
-  if (v instanceof Date) return isNaN(v) ? '' : `${v.getFullYear()}/${pad2(v.getMonth() + 1)}/${pad2(v.getDate())}`
-  if (typeof v === 'number') return Number.isFinite(v) ? v : ''
-  return v ?? ''
-}
-
 /**
  * 解析 Excel：每個工作表是一個資料集（例如 LLD、MOHWB）。
- * 保留統計需要的欄位（編號、量測日期、指標值、配戴率），以及去掉姓名欄後的原始內容（下載原始資料用）。不保存姓名。
- * 回傳 { datasets: [{ name, rows, found: [metric keys], columns: [原始表頭（不含姓名）], hasWear, missing: [...] }], skipped: [工作表名稱] }
+ * 只保留統計需要的欄位（編號、量測日期、指標值、配戴率），不保存姓名。
+ * 回傳 { datasets: [{ name, rows, found: [metric keys], hasWear, missing: [...] }], skipped: [工作表名稱] }
  */
 export function parseWatchWorkbook(XLSX, data) {
   const wb = XLSX.read(data, { cellDates: true })
@@ -117,10 +108,6 @@ export function parseWatchWorkbook(XLSX, data) {
     const metricCols = METRICS.map((m) => ({ key: m.key, col: colOf(m.aliases) })).filter((m) => m.col >= 0)
     if (!metricCols.length) { skipped.push(sheet); continue }
 
-    // 原始資料（給「下載原始資料」用）：保留全部欄位，但去掉姓名欄，不保存姓名
-    const keepCols = table[headerRow].map((_, i) => i).filter((i) => !NAME_HEADERS.includes(header[i]))
-    const columns = keepCols.map((i) => String(table[headerRow][i] ?? '').trim())
-
     const rows = []
     for (const r of table.slice(headerRow + 1)) {
       const code = codeCol >= 0 ? String(r[codeCol] ?? '').trim() : ''
@@ -139,12 +126,11 @@ export function parseWatchWorkbook(XLSX, data) {
         days: dateCol >= 0 ? parseDays(r[dateCol]) : null,
         note: noteCol >= 0 ? String(r[noteCol] ?? '').trim() : '',
         wear: wearCol >= 0 ? toWear(r[wearCol]) : null,
-        values,
-        raw: keepCols.map((i) => rawCell(r[i]))
+        values
       })
     }
     const found = metricCols.map((m) => m.key)
-    datasets.push({ name: sheet.trim(), rows, found, columns, hasWear: wearCol >= 0, missing: METRICS.map((m) => m.key).filter((k) => !found.includes(k)) })
+    datasets.push({ name: sheet.trim(), rows, found, hasWear: wearCol >= 0, missing: METRICS.map((m) => m.key).filter((k) => !found.includes(k)) })
   }
   return { datasets, skipped }
 }

@@ -10,6 +10,14 @@
       </el-tab-pane>
     </el-tabs>
 
+    <!-- 下載原始表單：開啟自己設定的 Google 雲端連結（放在「刪除全部」正上方） -->
+    <div class="form-row">
+      <el-button-group>
+        <el-button :icon="Link" :title="formUrl || '還沒有設定連結，按下去貼上 Google 雲端連結'" @click="openForm">下載原始表單</el-button>
+        <el-button :icon="EditPen" title="設定／更改原始表單的 Google 雲端連結" @click="editForm" />
+      </el-button-group>
+    </div>
+
     <div class="toolbar">
       <el-input v-model="keyword" placeholder="搜尋編號 / 姓名" clearable :prefix-icon="Search" size="small" style="width: 180px" />
       <el-select v-model="tagFilter" placeholder="依註記篩選" clearable size="small" style="width: 160px">
@@ -122,7 +130,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Close, Delete, Download, EditPen, Plus, Search, Upload } from '@element-plus/icons-vue'
+import { Close, Delete, Download, EditPen, Link, Plus, Search, Upload } from '@element-plus/icons-vue'
 import { api } from '@/api'
 import { GROUPS, buildSubjectWorkbook } from '@/lib/subjects'
 import { readSubjectExcel } from '@/lib/readSubjectExcel'
@@ -232,6 +240,47 @@ async function removeReport(row, i) {
     })
   } catch { return }
   await saveReports(row, reportsOf(row).filter((_, j) => j !== i), '已刪除報告連結')
+}
+
+// ---------- 下載原始表單（Google 雲端連結存在資料庫 app_settings，每台電腦都一樣） ----------
+const FORM_KEY = 'subject_form_url'
+const formUrl = ref('')
+
+async function loadFormUrl() {
+  try {
+    formUrl.value = safeUrl(await api.getSetting(FORM_KEY))
+  } catch {
+    formUrl.value = '' // 還沒建立 app_settings 資料表：按按鈕時再提示
+  }
+}
+
+async function editForm() {
+  let value
+  try {
+    ;({ value } = await ElMessageBox.prompt('貼上原始表單的 Google 雲端連結（例如共用的 Excel 或 Google 試算表）。清空後按儲存＝移除連結。', '設定原始表單連結', {
+      inputValue: formUrl.value,
+      inputPlaceholder: 'https://drive.google.com/…',
+      inputValidator: (v) => !String(v || '').trim() || !!safeUrl(v) || URL_HINT,
+      confirmButtonText: '儲存',
+      cancelButtonText: '取消'
+    }))
+  } catch { return false }
+  const url = safeUrl(value)
+  try {
+    await api.setSetting(FORM_KEY, url)
+    formUrl.value = url
+    ElMessage.success(url ? '已儲存原始表單連結' : '已移除原始表單連結')
+    return !!url
+  } catch (e) {
+    ElMessage.error(e.message)
+    return false
+  }
+}
+
+/** 有連結就在新分頁開啟；還沒設定就先請使用者貼上連結（儲存後再按一次開啟，避免新分頁被瀏覽器擋掉） */
+function openForm() {
+  if (formUrl.value) window.open(formUrl.value, '_blank', 'noopener,noreferrer')
+  else editForm()
 }
 
 async function toggleHighlight(row) {
@@ -358,7 +407,7 @@ async function submit() {
   }
 }
 
-onMounted(load)
+onMounted(() => { load(); loadFormUrl() })
 </script>
 
 <style scoped>
@@ -375,6 +424,7 @@ onMounted(load)
 /* 滑鼠滑過時顏色直接切換，不要 0.25 秒的漸變（漸變途中在部分螢幕上會短暫閃出線條） */
 :deep(.el-table__body td.el-table__cell) { transition: none; }
 .hint { margin: 8px 0 0; }
+.form-row { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .note { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
 .reports { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 2px 0; }
 .rep-btn { display: inline-flex; align-items: center; border: 1px solid #a0cfff; background: #ecf5ff; border-radius: 4px; font-size: 12px; overflow: hidden; }

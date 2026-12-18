@@ -18,7 +18,6 @@
             <button class="hbtn primary" :disabled="parsing"><el-icon><Upload /></el-icon>{{ parsing ? '讀取中…' : '上傳 Excel' }}</button>
           </el-upload>
           <button v-if="datasets.length" class="hbtn" :disabled="downloadingTable" @click="downloadCurrentTable"><el-icon><Download /></el-icon>下載當前表格</button>
-          <button v-if="datasets.length" class="hbtn" :disabled="downloadingRaw" title="下載上傳的 Excel 內容（全部欄位，不含姓名）" @click="downloadRaw"><el-icon><Document /></el-icon>下載原始資料</button>
           <button v-if="datasets.length" class="hbtn danger" @click="clearAll"><el-icon><Delete /></el-icon>清除資料</button>
         </div>
       </div>
@@ -560,38 +559,6 @@ async function downloadCurrentTable() {
     downloadingTable.value = false
   }
 }
-/**
- * 下載原始資料：上傳 Excel 的內容（全部資料組、全部欄位與量測，不受勾選與配戴率門檻影響），不含姓名欄。
- * 舊版上傳的資料組沒有存原始內容，要重新上傳才能下載。
- */
-const downloadingRaw = ref(false)
-async function downloadRaw() {
-  const withRaw = datasets.value.filter((d) => Array.isArray(d.raw_columns) && d.raw_columns.length)
-  const without = datasets.value.filter((d) => !withRaw.includes(d)).map((d) => d.name)
-  if (!withRaw.length) {
-    ElMessage.warning('目前的資料是舊版上傳的，沒有保存原始內容。請重新上傳 Excel 後再下載。')
-    return
-  }
-  downloadingRaw.value = true
-  try {
-    const XLSX = await import('xlsx') // 用到時才下載
-    const wb = XLSX.utils.book_new()
-    for (const ds of withRaw) {
-      const ws = XLSX.utils.aoa_to_sheet([ds.raw_columns, ...ds.rows.map((r) => r.raw || [])])
-      ws['!cols'] = ds.raw_columns.map((c) => ({ wch: Math.min(28, Math.max(9, String(c).length * 2)) }))
-      XLSX.utils.book_append_sheet(wb, ws, ds.name.replace(/[\\/?*[\]:]/g, '_').slice(0, 31))
-    }
-    const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
-    const today = new Date().toLocaleDateString('sv').replaceAll('-', '')
-    saveBlob(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `腕動儀_原始資料_${withRaw.map((d) => d.name).join('_')}_${today}.xlsx`)
-    if (without.length) ElMessage.warning(`${without.join('、')} 是舊版上傳的，沒有原始內容，未包含在檔案裡；重新上傳後即可下載`)
-  } catch (e) {
-    ElMessage.error('下載失敗：' + e.message)
-  } finally {
-    downloadingRaw.value = false
-  }
-}
-
 const unit = ref('month')
 const parsing = ref(false)
 const chartRef = ref()
@@ -1060,9 +1027,9 @@ async function onPickFile(uploadFile) {
       const old = datasets.value.find((d) => d.name === p.name)
       let slot = old ? old.slot : 0
       if (!old) { while (used.has(slot)) slot++; used.add(slot) }
-      return { name: p.name, slot, rows: p.rows, found: p.found, columns: p.columns }
+      return { name: p.name, slot, rows: p.rows, found: p.found }
     })
-    await api.saveWatchDatasets(records) // 不保存原始 Excel 檔；只存去掉姓名欄的內容
+    await api.saveWatchDatasets(records) // 不保存原始 Excel（原始檔含姓名）
     for (const p of parsed) if (!selected.value.includes(p.name)) selected.value.push(p.name)
     await loadDatasets()
     const missing = parsed.filter((p) => p.missing.length).map((p) => `${p.name} 缺少 ${p.missing.length} 個指標`)

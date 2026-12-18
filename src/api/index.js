@@ -139,23 +139,17 @@ const remote = {
   listWatchDatasets: () => run(supabase.from('watch_datasets').select('*').order('slot')),
 
   /**
-   * 儲存 Excel 解析出的資料組（同名會更新）。不保存原始檔（原始 Excel 含姓名），
-   * 只存去掉姓名欄的原始內容（rows[].raw + raw_columns）；舊版存過的原始檔會一併刪除。
-   * records: [{ name, slot, rows, found, columns }]
+   * 儲存 Excel 解析出的資料組（同名會更新）。不保存原始檔（原始 Excel 含姓名）；
+   * 舊版存過的原始檔會一併刪除。records: [{ name, slot, rows, found }]
    */
   async saveWatchDatasets(records) {
     const names = records.map((r) => r.name)
     const old = await run(supabase.from('watch_datasets').select('storage_path').in('name', names))
     const now = new Date().toISOString()
-    try {
-      await run(supabase.from('watch_datasets').upsert(
-        records.map((r) => ({ name: r.name, slot: r.slot, rows: r.rows, found: r.found, raw_columns: r.columns || null, file_name: null, uploaded_at: now, storage_path: null })),
-        { onConflict: 'name' }
-      ))
-    } catch (e) {
-      if (/raw_columns/.test(e.message)) throw new Error('資料庫還沒有「原始資料」欄位，請先在 Supabase 執行 supabase/watch_raw.sql')
-      throw e
-    }
+    await run(supabase.from('watch_datasets').upsert(
+      records.map((r) => ({ name: r.name, slot: r.slot, rows: r.rows, found: r.found, file_name: null, uploaded_at: now, storage_path: null })),
+      { onConflict: 'name' }
+    ))
     await removeUnusedWatchFiles(old.map((o) => o.storage_path))
   },
 
@@ -170,6 +164,25 @@ const remote = {
   },
 
   // ---------- 暫存放置區（Storage 的 temp-files；每天 18:00 全部清除） ----------
+
+  // ---------- 系統設定（app_settings：key → value） ----------
+
+  /** 讀取設定；沒有設定過回傳 null */
+  async getSetting(key) {
+    const rows = await run(supabase.from('app_settings').select('value').eq('key', key))
+    return rows[0]?.value ?? null
+  },
+
+  /** 儲存設定；value 空白 = 刪除這個設定 */
+  async setSetting(key, value) {
+    try {
+      if (value) await run(supabase.from('app_settings').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' }))
+      else await run(supabase.from('app_settings').delete().eq('key', key))
+    } catch (e) {
+      if (/app_settings/.test(e.message)) throw new Error('資料庫還沒有「系統設定」資料表，請先在 Supabase 執行 supabase/app_settings.sql')
+      throw e
+    }
+  },
 
   listTempFiles: () => run(supabase.from('temp_files').select('*').order('created_at', { ascending: false })),
 

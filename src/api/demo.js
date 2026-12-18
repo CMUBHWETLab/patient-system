@@ -303,12 +303,12 @@ export async function listWatchDatasets() {
 }
 
 export async function saveWatchDatasets(records) {
-  // 不保存原始 Excel 檔（原始檔含姓名）；只存去掉姓名欄的原始內容。舊版存過的原始檔會一併刪除
+  // 不保存原始 Excel（原始檔含姓名）；舊版存過的原始檔會一併刪除
   const list = loadWatch().map(normWatch)
   const now = new Date().toISOString()
   const oldPaths = []
   for (const r of records) {
-    const rec = { name: r.name, slot: r.slot, rows: r.rows, found: r.found, raw_columns: r.columns || null, file_name: null, uploaded_at: now, storage_path: null }
+    const rec = { name: r.name, slot: r.slot, rows: r.rows, found: r.found, file_name: null, uploaded_at: now, storage_path: null }
     const i = list.findIndex((d) => d.name === r.name)
     if (i >= 0) { oldPaths.push(list[i].storage_path); list[i] = rec } else list.push(rec)
   }
@@ -335,6 +335,21 @@ export function resetDemo() {
   save(emptyDb())
   try { localStorage.removeItem(WATCH_KEY) } catch { /* ignore */ }
   return clearFiles().catch(() => {})
+}
+
+// ---------- 系統設定（示範模式：存在這個瀏覽器） ----------
+
+export async function getSetting(key) {
+  return delay(load().settings?.[key] ?? null)
+}
+
+export async function setSetting(key, value) {
+  const db = load()
+  db.settings ||= {}
+  if (value) db.settings[key] = value
+  else delete db.settings[key]
+  save(db)
+  return delay(null)
 }
 
 // ---------- 暫存放置區（示範模式：檔案存在 IndexedDB） ----------
