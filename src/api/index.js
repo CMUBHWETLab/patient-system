@@ -139,17 +139,23 @@ const remote = {
   listWatchDatasets: () => run(supabase.from('watch_datasets').select('*').order('slot')),
 
   /**
-   * 儲存 Excel 解析出的資料組（同名會更新）。不保存原始檔（原始 Excel 含姓名）；
-   * 舊版存過的原始檔會一併刪除。records: [{ name, slot, rows, found }]
+   * 儲存 Excel 解析出的資料組（同名會更新）。不保存原始檔（原始 Excel 含姓名），
+   * 只存去掉姓名欄的原始內容（rows[].raw + raw_columns）；舊版存過的原始檔會一併刪除。
+   * records: [{ name, slot, rows, found, columns }]
    */
   async saveWatchDatasets(records) {
     const names = records.map((r) => r.name)
     const old = await run(supabase.from('watch_datasets').select('storage_path').in('name', names))
     const now = new Date().toISOString()
-    await run(supabase.from('watch_datasets').upsert(
-      records.map((r) => ({ name: r.name, slot: r.slot, rows: r.rows, found: r.found, file_name: null, uploaded_at: now, storage_path: null })),
-      { onConflict: 'name' }
-    ))
+    try {
+      await run(supabase.from('watch_datasets').upsert(
+        records.map((r) => ({ name: r.name, slot: r.slot, rows: r.rows, found: r.found, raw_columns: r.columns || null, file_name: null, uploaded_at: now, storage_path: null })),
+        { onConflict: 'name' }
+      ))
+    } catch (e) {
+      if (/raw_columns/.test(e.message)) throw new Error('資料庫還沒有「原始資料」欄位，請先在 Supabase 執行 supabase/watch_raw.sql')
+      throw e
+    }
     await removeUnusedWatchFiles(old.map((o) => o.storage_path))
   },
 

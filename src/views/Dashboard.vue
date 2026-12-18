@@ -18,12 +18,14 @@
             <button class="hbtn primary" :disabled="parsing"><el-icon><Upload /></el-icon>{{ parsing ? '讀取中…' : '上傳 Excel' }}</button>
           </el-upload>
           <button v-if="datasets.length" class="hbtn" :disabled="downloadingTable" @click="downloadCurrentTable"><el-icon><Download /></el-icon>下載當前表格</button>
+          <button v-if="datasets.length" class="hbtn" :disabled="downloadingRaw" title="下載上傳的 Excel 內容（全部欄位，不含姓名）" @click="downloadRaw"><el-icon><Document /></el-icon>下載原始資料</button>
           <button v-if="datasets.length" class="hbtn danger" @click="clearAll"><el-icon><Delete /></el-icon>清除資料</button>
         </div>
       </div>
       <div v-if="shown.length" class="hero-meta">
         <span v-for="ds in shown" :key="ds.name" class="hero-pill"><i class="dot" :style="{ background: colorOf(ds) }" />{{ ds.name }}：N = {{ ds.best.length }}・{{ ds.rows.length }} 筆量測</span>
         <span class="hero-pill">量測期間：{{ overallRange }}</span>
+        <span v-if="wearMin != null" class="hero-pill">配戴率 ≥ {{ wearMin }}%：排除 {{ excludedCount }} 筆量測</span>
         <span class="hero-pill">統計：Welch t・成對 t・Spearman ρ</span>
       </div>
     </section>
@@ -54,6 +56,10 @@
         <nav class="nav-links">
           <a v-for="[id, text] in SECTIONS" :key="id" @click="scrollTo(id)">{{ text }}</a>
         </nav>
+        <el-input v-model="wearText" size="small" class="wear-input" placeholder="不限" clearable title="配戴率低於這個值的量測，不列入所有統計與圖表；不填＝全部列入（沒有配戴率紀錄的量測一律列入）">
+          <template #prepend>配戴率 ≥</template>
+          <template #append>%</template>
+        </el-input>
         <el-input v-model="dpiText" size="small" class="dpi-input" :placeholder="String(EXPORT_DPI)" clearable title="所有 PNG 下載的解析度；不填＝ 500 dpi">
           <template #prepend>PNG</template>
           <template #append>dpi</template>
@@ -74,7 +80,7 @@
         <div class="section-header">
           <div>
             <h2 class="section-title"><span class="section-num">1</span>資料概況與品質稽核</h2>
-            <p class="section-desc">各組樣本、量測期間與前後測人數；分析前先揭露缺值與資料限制</p>
+            <p class="section-desc">各組樣本、量測期間、前後測人數與配戴率；分析前先揭露缺值與資料限制</p>
           </div>
         </div>
         <div class="grid-2">
@@ -101,6 +107,67 @@
             <h3 class="card-title">資料品質稽核</h3>
             <p class="card-sub">需要在解讀結果時一併說明的資料特徵</p>
             <div v-for="(q, i) in qualityNotes" :key="i" class="callout" :class="q.tone"><strong>{{ q.group }}：</strong>{{ q.text }}</div>
+          </div>
+        </div>
+
+        <!-- 配戴率：用全部量測計算，不受門檻影響 -->
+        <div class="card">
+          <h3 class="card-title">配戴率</h3>
+          <p class="card-sub">每筆量測的配戴率（%）；以全部量測計算，不受上方「配戴率 ≥」門檻影響</p>
+          <div v-if="!hasWear" class="callout warn">目前的資料沒有「配戴率 (%)」欄位。請重新上傳含配戴率欄位的 Excel。</div>
+          <div v-else class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>組別</th><th class="num">有紀錄</th><th class="num">平均 ± SD</th><th class="num">中位數 [Q1–Q3]</th><th class="num">最小–最大</th><th class="num">≥ 90%</th><th class="num">70–90%</th><th class="num">&lt; 70%</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="w in wearRows" :key="w.ds.name">
+                  <td><span class="badge" :style="{ background: bgOf(w.ds), color: colorOf(w.ds) }">{{ w.ds.name }}</span></td>
+                  <td class="num">{{ w.s.n }}<span v-if="w.unknown" class="muted" :title="`${w.unknown} 筆量測沒有配戴率紀錄`"> / {{ w.s.n + w.unknown }}</span></td>
+                  <td class="num">{{ meanSd(w.s, 1) }}</td>
+                  <td class="num">{{ medIqr(w.s, 1) }}</td>
+                  <td class="num">{{ minMax(w.s, 1) }}</td>
+                  <td class="num">{{ pctText(w.high, w.s.n) }}</td>
+                  <td class="num">{{ pctText(w.mid, w.s.n) }}</td>
+                  <td class="num" :class="{ 'wear-low': w.low }">{{ pctText(w.low, w.s.n) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p v-if="hasWear && wearRows.some((w) => w.unknown)" class="muted wear-foot">「有紀錄」顯示 a / b：b 筆有數值的量測中，a 筆有配戴率紀錄。</p>
+        </div>
+        <div v-if="hasWear" class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">配戴率分佈</h3>
+                <p class="card-sub">每個點是一筆量測（滑鼠移到點上可看編號）；虛線＝ {{ wearRefLines.map((r) => r.label).join('、') }}</p>
+              </div>
+              <button class="png" @click="exportSvg(wearSwarmRef, '配戴率分佈')">PNG</button>
+            </div>
+            <BoxSwarm ref="wearSwarmRef" :groups="wearGroups" label="配戴率" unit="%" :digits="1" :ref-lines="wearRefLines" />
+          </div>
+          <div class="card">
+            <h3 class="card-title">配戴率偏低的量測（&lt; {{ lowLimit }}%）</h3>
+            <p class="card-sub">
+              {{ wearMin != null ? `低於目前門檻 ${wearMin}% 的量測，已從所有統計與圖表排除` : `配戴率低於 ${WEAR_LOW}% 的量測；可在上方「配戴率 ≥」輸入門檻，把它們排除在統計之外` }}
+            </p>
+            <div v-if="lowWear.length" class="table-wrap wear-list">
+              <table>
+                <thead><tr><th>組別</th><th>編號</th><th class="num">第幾次</th><th>量測開始</th><th class="num">天數</th><th class="num">配戴率</th></tr></thead>
+                <tbody>
+                  <tr v-for="r in lowWear" :key="r.ds.name + r.code + r.visit">
+                    <td><span class="badge" :style="{ background: bgOf(r.ds), color: colorOf(r.ds) }">{{ r.ds.name }}</span></td>
+                    <td>{{ r.code || '—' }}</td>
+                    <td class="num">{{ r.visit }}</td>
+                    <td>{{ r.start ? r.start.replaceAll('-', '/') : '—' }}</td>
+                    <td class="num">{{ r.days ?? '—' }}</td>
+                    <td class="num wear-low">{{ r.wear.toFixed(1) }}%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p v-else class="muted">沒有低於 {{ lowLimit }}% 的量測</p>
           </div>
         </div>
       </section>
@@ -476,12 +543,13 @@ async function downloadCurrentTable() {
 
     for (const ds of shown.value) {
       const metrics = METRICS.filter((m) => ds.found.includes(m.key))
+      const withWear = ds.rows.some((r) => r.wear != null)
       const aoa = [
-        ['編號', '第幾次量測', '量測開始日期', '量測天數', ...metrics.map(label)],
-        ...ds.rows.map((r) => [r.code, r.visit, r.start ? r.start.replaceAll('-', '/') : '', r.days ?? '', ...metrics.map((m) => r.values[m.key] ?? '')])
+        ['編號', '第幾次量測', '量測開始日期', '量測天數', ...(withWear ? ['配戴率（%）'] : []), ...metrics.map(label)],
+        ...ds.rows.map((r) => [r.code, r.visit, r.start ? r.start.replaceAll('-', '/') : '', r.days ?? '', ...(withWear ? [r.wear ?? ''] : []), ...metrics.map((m) => r.values[m.key] ?? '')])
       ]
       const ws = XLSX.utils.aoa_to_sheet(aoa)
-      ws['!cols'] = [{ wch: 13 }, { wch: 10 }, { wch: 13 }, { wch: 9 }, ...metrics.map(() => ({ wch: 14 }))]
+      ws['!cols'] = [{ wch: 13 }, { wch: 10 }, { wch: 13 }, { wch: 9 }, ...(withWear ? [{ wch: 11 }] : []), ...metrics.map(() => ({ wch: 14 }))]
       XLSX.utils.book_append_sheet(wb, ws, ds.name.replace(/[\\/?*[\]:]/g, '_').slice(0, 31))
     }
     const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
@@ -492,6 +560,38 @@ async function downloadCurrentTable() {
     downloadingTable.value = false
   }
 }
+/**
+ * 下載原始資料：上傳 Excel 的內容（全部資料組、全部欄位與量測，不受勾選與配戴率門檻影響），不含姓名欄。
+ * 舊版上傳的資料組沒有存原始內容，要重新上傳才能下載。
+ */
+const downloadingRaw = ref(false)
+async function downloadRaw() {
+  const withRaw = datasets.value.filter((d) => Array.isArray(d.raw_columns) && d.raw_columns.length)
+  const without = datasets.value.filter((d) => !withRaw.includes(d)).map((d) => d.name)
+  if (!withRaw.length) {
+    ElMessage.warning('目前的資料是舊版上傳的，沒有保存原始內容。請重新上傳 Excel 後再下載。')
+    return
+  }
+  downloadingRaw.value = true
+  try {
+    const XLSX = await import('xlsx') // 用到時才下載
+    const wb = XLSX.utils.book_new()
+    for (const ds of withRaw) {
+      const ws = XLSX.utils.aoa_to_sheet([ds.raw_columns, ...ds.rows.map((r) => r.raw || [])])
+      ws['!cols'] = ds.raw_columns.map((c) => ({ wch: Math.min(28, Math.max(9, String(c).length * 2)) }))
+      XLSX.utils.book_append_sheet(wb, ws, ds.name.replace(/[\\/?*[\]:]/g, '_').slice(0, 31))
+    }
+    const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
+    const today = new Date().toLocaleDateString('sv').replaceAll('-', '')
+    saveBlob(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `腕動儀_原始資料_${withRaw.map((d) => d.name).join('_')}_${today}.xlsx`)
+    if (without.length) ElMessage.warning(`${without.join('、')} 是舊版上傳的，沒有原始內容，未包含在檔案裡；重新上傳後即可下載`)
+  } catch (e) {
+    ElMessage.error('下載失敗：' + e.message)
+  } finally {
+    downloadingRaw.value = false
+  }
+}
+
 const unit = ref('month')
 const parsing = ref(false)
 const chartRef = ref()
@@ -509,10 +609,71 @@ const GROUP_BG = { MOHWB: '#ccfbf1', LLD: '#e0e7ff', AD: '#ffe4e6' }
 const colorOf = (ds) => GROUP_COLOR[String(ds.name).toUpperCase()] || PALETTE[ds.slot % PALETTE.length]
 const bgOf = (ds) => GROUP_BG[String(ds.name).toUpperCase()] || '#f1f5f9'
 
-/** 勾選的資料組；best = 每人取最好的一次 */
+// ---------- 配戴率門檻：低於門檻的量測不列入任何統計（沒有配戴率紀錄的量測一律列入） ----------
+const WEAR_KEY = 'watch-wear-min'
+const wearText = ref(localStorage.getItem(WEAR_KEY) || '')
+watch(wearText, (v) => {
+  const t = String(v ?? '').trim()
+  if (t) localStorage.setItem(WEAR_KEY, t)
+  else localStorage.removeItem(WEAR_KEY)
+})
+/** 目前的門檻（%）；空白或不合法 = null（不限） */
+const wearMin = computed(() => {
+  const t = String(wearText.value ?? '').trim()
+  const n = Number(t)
+  return t && Number.isFinite(n) && n > 0 && n <= 100 ? n : null
+})
+const keepRow = (r) => wearMin.value == null || r.wear == null || r.wear >= wearMin.value
+
+/** 勾選的資料組；rows = 通過配戴率門檻的量測、allRows = 全部量測、best = 每人取最好的一次 */
 const shown = computed(() =>
-  datasets.value.filter((d) => selected.value.includes(d.name)).map((d) => ({ ...d, best: bestPerSubject(d.rows) }))
+  datasets.value
+    .filter((d) => selected.value.includes(d.name))
+    .map((d) => {
+      const rows = d.rows.filter(keepRow)
+      return { ...d, allRows: d.rows, rows, best: bestPerSubject(rows) }
+    })
 )
+const excludedCount = computed(() => shown.value.reduce((s, ds) => s + ds.allRows.length - ds.rows.length, 0))
+
+// ---------- 配戴率分析（用全部量測，不受門檻影響） ----------
+const WEAR_HIGH = 90
+const WEAR_LOW = 70
+const hasWear = computed(() => shown.value.some((ds) => ds.allRows.some((r) => r.wear != null)))
+const wearRows = computed(() =>
+  shown.value.map((ds) => {
+    const vals = ds.allRows.map((r) => r.wear).filter((v) => v != null)
+    return {
+      ds,
+      s: describe(vals),
+      high: vals.filter((v) => v >= WEAR_HIGH).length,
+      mid: vals.filter((v) => v >= WEAR_LOW && v < WEAR_HIGH).length,
+      low: vals.filter((v) => v < WEAR_LOW).length,
+      unknown: ds.allRows.filter((r) => r.wear == null && filled(r)).length
+    }
+  })
+)
+const pctText = (k, n) => (n ? `${k}（${Math.round((k / n) * 100)}%）` : '—')
+const wearGroups = computed(() =>
+  shown.value.map((ds) => ({
+    name: ds.name,
+    color: colorOf(ds),
+    points: ds.allRows.filter((r) => r.wear != null).map((r, i) => ({ id: r.code || `#${i + 1}`, v: r.wear }))
+  }))
+)
+const wearRefLines = computed(() => [
+  { v: WEAR_HIGH, label: `${WEAR_HIGH}%`, color: '#0d9488' },
+  { v: WEAR_LOW, label: `${WEAR_LOW}%`, color: '#d97706' },
+  ...(wearMin.value != null && wearMin.value !== WEAR_HIGH && wearMin.value !== WEAR_LOW ? [{ v: wearMin.value, label: `門檻 ${wearMin.value}%`, color: '#be123c' }] : [])
+])
+/** 偏低的界線：有設門檻用門檻，沒有用 70% */
+const lowLimit = computed(() => wearMin.value ?? WEAR_LOW)
+const lowWear = computed(() =>
+  shown.value
+    .flatMap((ds) => ds.allRows.filter((r) => r.wear != null && r.wear < lowLimit.value).map((r) => ({ ...r, ds })))
+    .sort((a, b) => a.wear - b.wear)
+)
+const wearSwarmRef = ref()
 const byName = (name) => shown.value.find((d) => d.name === name)
 const legend = computed(() => shown.value.map((ds) => ({ name: ds.name, color: colorOf(ds) })))
 
@@ -635,6 +796,9 @@ const qualityNotes = computed(() => {
     if (miss.length) parts.push('部分指標有缺值：' + miss.map((x) => `${x.m.label}（${x.k} 人）`).join('、'))
     const missingMetrics = METRICS.filter((m) => !ds.found.includes(m.key))
     if (missingMetrics.length) parts.push(`檔案缺少 ${missingMetrics.length} 個指標欄位`)
+    const lowW = ds.allRows.filter((r) => r.wear != null && r.wear < WEAR_LOW).length
+    if (lowW) parts.push(`${lowW} 筆量測配戴率 < ${WEAR_LOW}%`)
+    if (wearMin.value != null && ds.allRows.length > ds.rows.length) parts.push(`配戴率門檻（≥ ${wearMin.value}%）排除 ${ds.allRows.length - ds.rows.length} 筆量測`)
     if (parts.length) notes.push({ tone: 'warn', group: ds.name, text: parts.join('；') + '。' })
     if (pairCount(ds) < 5) notes.push({ tone: 'rose', group: ds.name, text: `只有 ${pairCount(ds)} 人有前後測，成對 t 檢定不具參考價值。` })
   }
@@ -896,9 +1060,9 @@ async function onPickFile(uploadFile) {
       const old = datasets.value.find((d) => d.name === p.name)
       let slot = old ? old.slot : 0
       if (!old) { while (used.has(slot)) slot++; used.add(slot) }
-      return { name: p.name, slot, rows: p.rows, found: p.found }
+      return { name: p.name, slot, rows: p.rows, found: p.found, columns: p.columns }
     })
-    await api.saveWatchDatasets(records) // 不保存原始 Excel（原始檔含姓名）
+    await api.saveWatchDatasets(records) // 不保存原始 Excel 檔；只存去掉姓名欄的內容
     for (const p of parsed) if (!selected.value.includes(p.name)) selected.value.push(p.name)
     await loadDatasets()
     const missing = parsed.filter((p) => p.missing.length).map((p) => `${p.name} 缺少 ${p.missing.length} 個指標`)

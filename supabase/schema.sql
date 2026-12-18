@@ -181,7 +181,8 @@ create policy "schedules authenticated all" on storage.objects
   with check (bucket_id = 'schedules');
 
 -- ---------- 腕動儀儀表板資料（每個工作表一組，例如 LLD、MOHWB） ----------
--- 只存統計需要的欄位（編號、量測日期、指標值），不存姓名；原始 Excel 存在 Storage 的 watch-files
+-- 存統計需要的欄位（編號、量測日期、指標值、配戴率）與去掉姓名欄的原始內容（rows[].raw、raw_columns），不存姓名
+-- storage_path 是舊版存原始 Excel 用的，新版不再存原始檔
 create table if not exists watch_datasets (
   id           bigint generated always as identity primary key,
   created_at   timestamptz not null default now(),
@@ -193,6 +194,7 @@ create table if not exists watch_datasets (
   found        jsonb not null default '[]'::jsonb,
   storage_path text                      -- 原始 Excel 在 Storage 的路徑
 );
+alter table watch_datasets add column if not exists raw_columns jsonb;  -- 原始表頭（不含姓名欄），下載原始資料用
 
 insert into storage.buckets (id, name, public)
 values ('watch-files', 'watch-files', false)
