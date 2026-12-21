@@ -480,7 +480,6 @@
           <p class="muted">{{ covData.extra.join('、') }}</p>
           <p class="muted">請確認編號是否正確，或受試者名單是否需要補上。</p>
         </template>
-        <p class="muted miss-foot">比對時忽略 PBM 前綴、A / B（第幾次）尾碼與編號前面的 0，例如 PBMLLD001A = LLD001。</p>
       </template>
     </el-dialog>
 
@@ -496,7 +495,7 @@
                 <td>{{ r.code || '—' }}</td>
                 <td class="num">{{ r.visit }}</td>
                 <td>{{ r.start ? r.start.replaceAll('-', '/') : '—' }}</td>
-                <td>{{ wearMissReason(r) }}</td>
+                <td>{{ missText(r) }}</td>
                 <td>{{ r.note || '—' }}</td>
               </tr>
             </tbody>
@@ -520,7 +519,6 @@
             </table>
           </div>
         </template>
-        <p class="muted miss-foot">原因依上傳的 Excel 內容判斷。若要補上，請在 Excel 填入配戴率後重新上傳。</p>
       </template>
     </el-dialog>
   </div>
@@ -542,7 +540,7 @@ import { spearman } from '@/lib/corr'
 import { svgToPng } from '@/lib/svgPng'
 import { esc } from '@/lib/svgTip'
 import { DPI_MAX, DPI_MIN, EXPORT_DPI } from '@/composables/useSmallMultiples'
-import { METRICS, bestPerSubject, describe, pairsOf, subjectKey, subjectOf, trendOf, wearMissReason } from '@/lib/watchStats'
+import { METRICS, bestPerSubject, describe, pairsOf, subjectKey, subjectOf, trendOf } from '@/lib/watchStats'
 import { fmtP, pairedTTest, tCritical, welchTTest } from '@/lib/ttest'
 import { readWatchExcel } from '@/lib/readWatchExcel'
 import { saveBlob } from '@/lib/download'
@@ -607,7 +605,7 @@ function coverageOf(ds) {
   const list = new Map(rosterOf(ds.name).map((c) => [subjectKey(c), c]))
   const notMeasured = [...list]
     .filter(([k]) => !measured.has(k))
-    .map(([k, code]) => ({ code, reason: noData.has(k) ? '未有任何配戴資料（Excel 有這位受試者，但各項指標都是空白或 N/A）' : '腕動儀 Excel 中沒有這位受試者' }))
+    .map(([k, code]) => ({ code, reason: noData.has(k) ? '未有任何配戴資料' : '沒有這位受試者的資料' }))
     .sort((a, b) => byCodeNum(a.code, b.code))
   const extra = [...measured].filter(([k]) => !list.has(k)).map(([, c]) => c).sort(byCodeNum)
   return { measured: measured.size, onList: list.size, measuredOnList: measured.size - extra.length, notMeasured, extra }
@@ -744,6 +742,8 @@ const missList = computed(() => {
   const rows = (missDs.value?.allRows || []).filter((r) => r.wear == null)
   return { noWear: rows.filter(filled), empty: rows.filter((r) => !filled(r)) }
 })
+/** 缺什麼：未有配戴率、未有 IV、IS…（只列這組 Excel 有的指標） */
+const missText = (r) => ['配戴率', ...METRICS.filter((m) => missDs.value?.found.includes(m.key) && r.values[m.key] == null).map((m) => m.label)].map((x, i) => (i ? x : '未有' + x)).join('、')
 function openMiss(ds) {
   missName.value = ds.name
   missOpen.value = true

@@ -76,17 +76,6 @@ export function toWear(v) {
   return n == null || n < 0 || n > 100 ? null : n
 }
 
-/** 配戴率缺失的原因（依 Excel 配戴率欄位的原始內容） */
-export function wearMissReason(r) {
-  if (!('wearRaw' in r)) return 'Excel 的配戴率欄位沒有有效數值（N/A、空白或不是 0–100 的數字）'
-  const raw = r.wearRaw
-  if (raw === '') return 'Excel 的配戴率欄位是空白'
-  if (/^n\/?a$/i.test(raw)) return 'Excel 的配戴率欄位填 N/A'
-  const n = Number(raw.replace(/%$/, ''))
-  if (Number.isFinite(n)) return `Excel 的配戴率是 ${raw}，不在 0–100 之間，視為無效`
-  return `Excel 的配戴率欄位填「${raw}」，不是數字`
-}
-
 /**
  * 解析 Excel：每個工作表是一個資料集（例如 LLD、MOHWB）。
  * 只保留統計需要的欄位（編號、量測日期、指標值、配戴率），不保存姓名。
@@ -138,8 +127,6 @@ export function parseWatchWorkbook(XLSX, data) {
         days: dateCol >= 0 ? parseDays(r[dateCol]) : null,
         note: noteCol >= 0 ? String(r[noteCol] ?? '').trim() : '',
         wear,
-        // 沒有可用的配戴率時，保留配戴率欄位的原始內容（例如 N/A、空白），用來說明缺失原因
-        ...(wearCol >= 0 && wear == null ? { wearRaw: String(r[wearCol] ?? '').trim().slice(0, 30) } : {}),
         values
       })
     }
