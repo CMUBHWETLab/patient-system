@@ -154,6 +154,7 @@
               <button class="png" @click="exportSvg(wearSwarmRef, '配戴率分佈')">PNG</button>
             </div>
             <BoxSwarm ref="wearSwarmRef" :groups="wearGroups" label="配戴率" unit="%" :digits="1" :ref-lines="wearRefLines" />
+            <FigCaption :text="captions.wear" />
           </div>
           <div class="card">
             <h3 class="card-title">配戴率偏低的量測（&lt; {{ lowLimit }}%）</h3>
@@ -269,6 +270,7 @@
               <button class="png" @click="exportSvg(forestGroupRef, `組間森林圖_${groupA}_vs_${groupB}`)">PNG</button>
             </div>
             <ForestPlot ref="forestGroupRef" :rows="forestGroup" x-label="Cohen's d（標準化平均差）" :left-hint="`${groupB} 較高`" :right-hint="`${groupA} 較高`" />
+            <FigCaption :text="captions.forestGroup" />
           </div>
           <div class="card">
             <div class="card-head">
@@ -285,6 +287,7 @@
             </div>
             <BoxSwarm ref="boxSwarmRef" :groups="boxGroups" :label="metricByKey[boxMetric].label" :unit="metricByKey[boxMetric].unit"
               :digits="metricByKey[boxMetric].digits" :p-text="pLabel(boxWelch, 'Welch')" :p-sig="!!boxWelch && boxWelch.p < 0.05" />
+            <FigCaption :text="captions.box" />
           </div>
         </div>
       </section>
@@ -316,6 +319,7 @@
               <button class="png" @click="exportSvg(forestPairedRef, `前後測森林圖_${pairedGroup}`)">PNG</button>
             </div>
             <ForestPlot ref="forestPairedRef" :rows="forestPaired" x-label="dz（變化量 / 變化量標準差）" left-hint="第 2 次較低" right-hint="第 2 次較高" />
+            <FigCaption :text="captions.forestPaired" />
           </div>
           <div class="card">
             <div class="card-head">
@@ -332,6 +336,7 @@
             </div>
             <PairedSlope ref="slopeRef" :pairs="slopeRow?.pairs || []" :color="pairedDs ? colorOf(pairedDs) : '#4f46e5'" :label="metricByKey[slopeMetric].label"
               :unit="metricByKey[slopeMetric].unit" :digits="metricByKey[slopeMetric].digits" :p-text="pLabel(slopeRow?.r, '成對 t')" :p-sig="!!slopeRow?.r && slopeRow.r.p < 0.05" />
+            <FigCaption :text="captions.slope" />
           </div>
         </div>
 
@@ -380,6 +385,7 @@
               <button class="png" @click="exportSvg(heatRef, '指標相關熱圖')">PNG</button>
             </div>
             <div class="svg-box"><CorrHeatmap ref="heatRef" :labels="corr.labels" :cells="corr.cells" /></div>
+            <FigCaption :text="captions.heat" />
           </div>
           <div class="card">
             <h3 class="card-title">相關最強的 5 組</h3>
@@ -435,6 +441,7 @@
             subtitle="細線：每位受試者　粗線：平均｜右上角為成對 t 檢定 p 值" :panels="pairedPanels" :color="colorOf(pairedDs)" :group-name="pairedDs.name" />
           <SmallMultiplesChart v-else-if="figTab === 'trend'" ref="chartRef" title="時間趨勢"
             :subtitle="`依量測開始日期${UNIT_TEXT[unit]}平均｜全部量測`" :panels="trendPanels" :legend="legend" :unit="unit" />
+          <FigCaption :text="figTab === 'box' ? captions.figBox : figTab === 'paired' ? captions.figPaired : captions.figTrend" />
         </div>
 
         <div class="card">
@@ -457,6 +464,7 @@
           </div>
           <MeanLineChart ref="lineRef" title="平均折線圖"
             :subtitle="`平均 ${ERR_TEXT[errType]}｜各次量測的所有可用資料`" :panels="linePanels" :legend="legend" :err-label="ERR_TEXT[errType].replace('± ', '')" />
+          <FigCaption :text="captions.line" />
         </div>
       </section>
     </template>
@@ -541,6 +549,7 @@ import PairedChart from '@/components/PairedChart.vue'
 import MeanLineChart from '@/components/MeanLineChart.vue'
 import ForestPlot from '@/components/report/ForestPlot.vue'
 import BoxSwarm from '@/components/report/BoxSwarm.vue'
+import FigCaption from '@/components/report/FigCaption.vue'
 import PairedSlope from '@/components/report/PairedSlope.vue'
 import CorrHeatmap from '@/components/report/CorrHeatmap.vue'
 import { spearman } from '@/lib/corr'
@@ -998,6 +1007,50 @@ const boxGroups = computed(() => {
 })
 const boxWelch = computed(() => welchRows.value.find((x) => x.metric.key === boxMetric.value)?.r)
 const slopeRow = computed(() => pairedRows.value.find((x) => x.metric.key === slopeMetric.value))
+// ---------- 圖說（一句話說明圖的意思，可複製到論文／報告） ----------
+const pText = (p) => (p < 0.001 ? 'p < .001' : `p = ${p.toFixed(3).replace(/^0/, '')}`)
+const nOf = (name) => byName(name)?.best.length ?? 0
+const groupNames = () => shown.value.map((ds) => ds.name).join('、')
+const groupsN = (list) => list.map((ds) => `${ds.name}（n = ${ds.best.length}）`).join('、')
+const wearNote = () => (wearMin.value != null ? `；已排除配戴率低於 ${wearMin.value}% 的量測` : '')
+/** 指標名稱（含單位），前後留空白與中文隔開；單位的全形括號後面不必再空 */
+const metricText = (key) => { const m = metricByKey[key]; return !m ? '' : m.unit ? ` ${m.label}（${m.unit}）` : ` ${m.label} ` }
+const ERR_WORD = { SE: '標準誤（SE）', SD: '標準差（SD）', CI: '95% 信賴區間' }
+const UNIT_WORD = { day: '每日', week: '每週', month: '每月' }
+const captions = computed(() => {
+  if (!shown.value.length) return {}
+  const A = groupA.value, B = groupB.value
+  const nWelch = welchRows.value.filter((r) => r.r).length
+  const nPairedTest = pairedRows.value.filter((r) => r.r).length
+  const G = pairedDs.value?.name || ''
+  const pc = pairedDs.value ? pairCount(pairedDs.value) : 0
+  const boxGroupsDs = boxGroups.value.map((g) => byName(g.name)).filter(Boolean)
+  const wearWith = wearRows.value.filter((w) => w.s.n)
+  return {
+    wear: wearWith.length
+      ? `${wearWith.map((w) => `${w.ds.name}（${w.s.n} 筆量測）`).join('、')}之腕動儀配戴率分佈，每點代表一筆量測，盒鬚圖呈現中位數與四分位距，虛線為 ${wearRefLines.value.map((r) => r.label).join('、')} 參考線；配戴率中位數分別為 ${wearWith.map((w) => `${w.ds.name} ${w.s.median.toFixed(1)}%`).join('、')}。`
+      : '',
+    forestGroup: A && B && A !== B
+      ? `${A}（n = ${nOf(A)}）與 ${B}（n = ${nOf(B)}）在 ${nWelch} 項腕動儀指標的組間效果量（Cohen's d 與 95% 信賴區間，d > 0 表示 ${A} 較高），其中 ${sigGroupCount.value} 項指標達統計顯著差異（Welch t 檢定，p < .05）${wearNote()}。`
+      : '',
+    box: `${groupsN(boxGroupsDs)}之${metricText(boxMetric.value)}分佈，每點代表一位受試者（每人取一次量測），粗線為中位數、菱形為平均${boxWelch.value ? `；${A} 與 ${B} 比較之 Welch t 檢定 ${pText(boxWelch.value.p)}` : ''}${wearNote()}。`,
+    forestPaired: G && pc
+      ? `${G} 受試者（n = ${pc}）第 1 次與第 2 次量測在 ${nPairedTest} 項腕動儀指標的變化效果量（dz 與 95% 信賴區間，dz > 0 表示第 2 次較高），其中 ${sigPairedCount.value} 項達統計顯著變化（成對 t 檢定，p < .05）${wearNote()}。`
+      : '',
+    slope: G && slopeRow.value?.n
+      ? `${G} 受試者（n = ${slopeRow.value.n}）第 1 次與第 2 次量測之${metricText(slopeMetric.value)}個別變化，上升以組別顏色、下降以灰色表示，粗黑線為平均${slopeRow.value.r ? `；成對 t 檢定 ${pText(slopeRow.value.r.p)}` : ''}${wearNote()}。`
+      : '',
+    heat: corr.value.n
+      ? `${groupNames()} 合併之受試者（n = ${corr.value.n}，每人取一次量測）${corr.value.labels.length} 項腕動儀指標間的 Spearman 等級相關矩陣，靛藍為正相關、玫瑰為負相關，顏色越深相關越強，粗體表示 p < .05${wearNote()}。`
+      : '',
+    figBox: `${groupsN(shown.value)}在 ${METRICS.length} 項腕動儀指標的組間比較箱形圖（每人取一次量測）${A && B && A !== B ? `，各小圖右上角為 ${A} 與 ${B} 比較之 Welch t 檢定 p 值` : ''}${wearNote()}。`,
+    figPaired: G && pc
+      ? `${G} 受試者（n = ${pc}）在 ${METRICS.length} 項腕動儀指標第 1 次與第 2 次量測的配對比較，細線為個別受試者、粗線為平均，各小圖右上角為成對 t 檢定 p 值${wearNote()}。`
+      : '',
+    figTrend: `${groupNames()} 在 ${METRICS.length} 項腕動儀指標的時間趨勢，依量測開始日期以${UNIT_WORD[unit.value]}平均呈現（使用全部量測）${wearNote()}。`,
+    line: `${groupNames()} 在 ${METRICS.length} 項腕動儀指標第 1 次與第 2 次量測的平均值，誤差線為${ERR_WORD[errType.value]}，使用各次量測的所有可用資料${wearNote()}。`
+  }
+})
 const pLabel = (r, prefix) => (r ? `${prefix} p = ${r.p < 0.001 ? '<.001' : r.p.toFixed(3)}` : '')
 
 // ---------- 指標相關矩陣（全部勾選組別、每人一次量測） ----------
