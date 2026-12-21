@@ -550,6 +550,7 @@ import MeanLineChart from '@/components/MeanLineChart.vue'
 import ForestPlot from '@/components/report/ForestPlot.vue'
 import BoxSwarm from '@/components/report/BoxSwarm.vue'
 import FigCaption from '@/components/report/FigCaption.vue'
+import { DOMAIN, corrStrength, meaningList, meaningOf, pText, rhoText, withStat } from '@/lib/watchMeaning'
 import PairedSlope from '@/components/report/PairedSlope.vue'
 import CorrHeatmap from '@/components/report/CorrHeatmap.vue'
 import { spearman } from '@/lib/corr'
@@ -1007,49 +1008,124 @@ const boxGroups = computed(() => {
 })
 const boxWelch = computed(() => welchRows.value.find((x) => x.metric.key === boxMetric.value)?.r)
 const slopeRow = computed(() => pairedRows.value.find((x) => x.metric.key === slopeMetric.value))
-// ---------- 圖說（一句話說明圖的意思，可複製到論文／報告） ----------
-const pText = (p) => (p < 0.001 ? 'p < .001' : `p = ${p.toFixed(3).replace(/^0/, '')}`)
-const nOf = (name) => byName(name)?.best.length ?? 0
-const groupNames = () => shown.value.map((ds) => ds.name).join('、')
-const groupsN = (list) => list.map((ds) => `${ds.name}（n = ${ds.best.length}）`).join('、')
-const wearNote = () => (wearMin.value != null ? `；已排除配戴率低於 ${wearMin.value}% 的量測` : '')
-/** 指標名稱（含單位），前後留空白與中文隔開；單位的全形括號後面不必再空 */
-const metricText = (key) => { const m = metricByKey[key]; return !m ? '' : m.unit ? ` ${m.label}（${m.unit}）` : ` ${m.label} ` }
+// ---------- 圖說：用白話解釋結果代表什麼（可複製到論文／報告） ----------
+const wearNote = () => (wearMin.value != null ? `（統計已排除配戴率低於 ${wearMin.value}% 的量測）` : '')
+const unitText = (m) => (m.unit === '%' ? '%' : m.unit ? ` ${m.unit}` : '')
 const ERR_WORD = { SE: '標準誤（SE）', SD: '標準差（SD）', CI: '95% 信賴區間' }
 const UNIT_WORD = { day: '每日', week: '每週', month: '每月' }
+
+/** 組間：與 B 相比，A 在哪些指標顯著較高／較低，代表什麼 */
+function groupInterp() {
+  const A = groupA.value, B = groupB.value
+  if (!A || !B || A === B) return ''
+  const tested = welchRows.value.filter((r) => r.r)
+  if (!tested.length) return ''
+  const sig = tested.filter((r) => r.r.p < 0.05).sort((x, y) => Math.abs(y.r.d) - Math.abs(x.r.d))
+  const head = `與 ${B}（n = ${byName(B)?.best.length ?? 0}）相比，${A}（n = ${byName(A)?.best.length ?? 0}）`
+  if (!sig.length) return `${head}在 ${tested.length} 項腕動儀指標皆無顯著差異（Welch t 檢定，p 均 ≥ .05），表示兩組的睡眠、活動量、晝夜節律與光照暴露大致相近${wearNote()}。`
+  const up = sig.filter((r) => r.r.d > 0), down = sig.filter((r) => r.r.d < 0)
+  const parts = [
+    up.length ? `${up.map((r) => withStat(r.metric.key, 'd', r.r.d, r.r.p)).join('、')}較高` : '',
+    down.length ? `${down.map((r) => withStat(r.metric.key, 'd', r.r.d, r.r.p)).join('、')}較低` : ''
+  ].filter(Boolean)
+  const mean = meaningList(sig.map((r) => ({ key: r.metric.key, up: r.r.d > 0 })))
+  const rest = tested.length - sig.length
+  return `${head}的${parts.join('，')}；整體而言，${A} 組${mean.join('，')}${rest ? `；其餘 ${rest} 項指標兩組無顯著差異` : ''}（Welch t 檢定）${wearNote()}。`
+}
+
+/** 前後測：第 2 次相較第 1 次，哪些指標顯著上升／下降，代表什麼 */
+function pairedInterp() {
+  const ds = pairedDs.value
+  const pc = ds ? pairCount(ds) : 0
+  if (!ds || !pc) return ''
+  const tested = pairedRows.value.filter((r) => r.r)
+  if (!tested.length) return ''
+  const sig = tested.filter((r) => r.r.p < 0.05).sort((x, y) => Math.abs(y.r.dz) - Math.abs(x.r.dz))
+  const few = pc < 5 ? '；因有前後測的人數很少，結果僅供參考' : ''
+  const head = `${ds.name} 受試者（n = ${pc}）第 2 次量測與第 1 次相比，`
+  if (!sig.length) return `${head}${tested.length} 項腕動儀指標皆無顯著變化（成對 t 檢定，p 均 ≥ .05），表示追蹤期間睡眠、活動量與晝夜節律大致維持穩定${few}${wearNote()}。`
+  const up = sig.filter((r) => r.r.dz > 0), down = sig.filter((r) => r.r.dz < 0)
+  const parts = [
+    up.length ? `${up.map((r) => withStat(r.metric.key, 'dz', r.r.dz, r.r.p)).join('、')}顯著上升` : '',
+    down.length ? `${down.map((r) => withStat(r.metric.key, 'dz', r.r.dz, r.r.p)).join('、')}顯著下降` : ''
+  ].filter(Boolean)
+  const mean = meaningList(sig.map((r) => ({ key: r.metric.key, up: r.r.dz > 0 })))
+  const rest = tested.length - sig.length
+  return `${head}${parts.join('，')}；代表追蹤時${mean.join('，')}${rest ? `；其餘 ${rest} 項指標前後無顯著變化` : ''}（成對 t 檢定）${few}${wearNote()}。`
+}
+
 const captions = computed(() => {
   if (!shown.value.length) return {}
   const A = groupA.value, B = groupB.value
-  const nWelch = welchRows.value.filter((r) => r.r).length
-  const nPairedTest = pairedRows.value.filter((r) => r.r).length
-  const G = pairedDs.value?.name || ''
-  const pc = pairedDs.value ? pairCount(pairedDs.value) : 0
-  const boxGroupsDs = boxGroups.value.map((g) => byName(g.name)).filter(Boolean)
-  const wearWith = wearRows.value.filter((w) => w.s.n)
-  return {
-    wear: wearWith.length
-      ? `${wearWith.map((w) => `${w.ds.name}（${w.s.n} 筆量測）`).join('、')}之腕動儀配戴率分佈，每點代表一筆量測，盒鬚圖呈現中位數與四分位距，虛線為 ${wearRefLines.value.map((r) => r.label).join('、')} 參考線；配戴率中位數分別為 ${wearWith.map((w) => `${w.ds.name} ${w.s.median.toFixed(1)}%`).join('、')}。`
-      : '',
-    forestGroup: A && B && A !== B
-      ? `${A}（n = ${nOf(A)}）與 ${B}（n = ${nOf(B)}）在 ${nWelch} 項腕動儀指標的組間效果量（Cohen's d 與 95% 信賴區間，d > 0 表示 ${A} 較高），其中 ${sigGroupCount.value} 項指標達統計顯著差異（Welch t 檢定，p < .05）${wearNote()}。`
-      : '',
-    box: `${groupsN(boxGroupsDs)}之${metricText(boxMetric.value)}分佈，每點代表一位受試者（每人取一次量測），粗線為中位數、菱形為平均${boxWelch.value ? `；${A} 與 ${B} 比較之 Welch t 檢定 ${pText(boxWelch.value.p)}` : ''}${wearNote()}。`,
-    forestPaired: G && pc
-      ? `${G} 受試者（n = ${pc}）第 1 次與第 2 次量測在 ${nPairedTest} 項腕動儀指標的變化效果量（dz 與 95% 信賴區間，dz > 0 表示第 2 次較高），其中 ${sigPairedCount.value} 項達統計顯著變化（成對 t 檢定，p < .05）${wearNote()}。`
-      : '',
-    slope: G && slopeRow.value?.n
-      ? `${G} 受試者（n = ${slopeRow.value.n}）第 1 次與第 2 次量測之${metricText(slopeMetric.value)}個別變化，上升以組別顏色、下降以灰色表示，粗黑線為平均${slopeRow.value.r ? `；成對 t 檢定 ${pText(slopeRow.value.r.p)}` : ''}${wearNote()}。`
-      : '',
-    heat: corr.value.n
-      ? `${groupNames()} 合併之受試者（n = ${corr.value.n}，每人取一次量測）${corr.value.labels.length} 項腕動儀指標間的 Spearman 等級相關矩陣，靛藍為正相關、玫瑰為負相關，顏色越深相關越強，粗體表示 p < .05${wearNote()}。`
-      : '',
-    figBox: `${groupsN(shown.value)}在 ${METRICS.length} 項腕動儀指標的組間比較箱形圖（每人取一次量測）${A && B && A !== B ? `，各小圖右上角為 ${A} 與 ${B} 比較之 Welch t 檢定 p 值` : ''}${wearNote()}。`,
-    figPaired: G && pc
-      ? `${G} 受試者（n = ${pc}）在 ${METRICS.length} 項腕動儀指標第 1 次與第 2 次量測的配對比較，細線為個別受試者、粗線為平均，各小圖右上角為成對 t 檢定 p 值${wearNote()}。`
-      : '',
-    figTrend: `${groupNames()} 在 ${METRICS.length} 項腕動儀指標的時間趨勢，依量測開始日期以${UNIT_WORD[unit.value]}平均呈現（使用全部量測）${wearNote()}。`,
-    line: `${groupNames()} 在 ${METRICS.length} 項腕動儀指標第 1 次與第 2 次量測的平均值，誤差線為${ERR_WORD[errType.value]}，使用各次量測的所有可用資料${wearNote()}。`
+  const out = {}
+
+  // 配戴率：整體配戴情形與低配戴率的量測
+  const ww = wearRows.value.filter((w) => w.s.n)
+  if (ww.length) {
+    const good = ww.every((w) => w.s.median >= WEAR_HIGH)
+    const lowTotal = ww.reduce((s, w) => s + w.low, 0)
+    out.wear = `各組配戴率中位數為 ${ww.map((w) => `${w.ds.name} ${w.s.median.toFixed(1)}%`).join('、')}，配戴率 ≥ ${WEAR_HIGH}% 的量測比例分別為 ${ww.map((w) => `${Math.round((w.high / w.s.n) * 100)}%`).join('、')}，${good ? '整體配戴情形良好，資料可代表受試者的日常作息' : '部分組別配戴率偏低，解讀時需留意資料完整度'}` +
+      (lowTotal ? `；配戴率低於 ${WEAR_LOW}% 的量測共 ${lowTotal} 筆（${ww.filter((w) => w.low).map((w) => `${w.ds.name} ${w.low} 筆`).join('、')}），這些量測可能無法完整反映受試者的實際作息${wearNote()}。` : `，沒有配戴率低於 ${WEAR_LOW}% 的量測。`)
   }
+
+  out.forestGroup = groupInterp()
+  out.figBox = out.forestGroup
+
+  // 盒鬚圖：單一指標兩組比較
+  const bm = metricByKey[boxMetric.value]
+  const bw = boxWelch.value
+  if (bm && bw && A && B && A !== B) {
+    const mm = meaningOf(bm.key)
+    const u = unitText(bm)
+    const higher = bw.m1 > bw.m2
+    out.box = `${A} 組的${mm.name}平均為 ${fx(bw.m1, bm.digits)}${u}，${B} 組為 ${fx(bw.m2, bm.digits)}${u}，` +
+      (bw.p < 0.05
+        ? `${A} 組顯著較${higher ? '高' : '低'}（Welch t 檢定，${pText(bw.p)}），表示 ${A} 組${higher ? mm.hi : mm.lo}`
+        : `兩組無顯著差異（Welch t 檢定，${pText(bw.p)}），表示兩組在這方面相近`) + `${wearNote()}。`
+  }
+
+  out.forestPaired = pairedInterp()
+  out.figPaired = out.forestPaired
+
+  // 個別受試者前後測：幾人上升、幾人下降、平均變化
+  const sr = slopeRow.value
+  const sm = metricByKey[slopeMetric.value]
+  if (sr?.n && sm && pairedDs.value) {
+    const mm = meaningOf(sm.key)
+    const u = unitText(sm)
+    const up = sr.pairs.filter((p) => p.second > p.first).length
+    const down = sr.pairs.filter((p) => p.second < p.first).length
+    const avg = sr.r ? `，平均由 ${fx(sr.r.m1, sm.digits)}${u} 變為 ${fx(sr.r.m2, sm.digits)}${u}` : ''
+    const verdict = !sr.r ? '' : sr.r.p < 0.05
+      ? `，整體變化達顯著（成對 t 檢定，${pText(sr.r.p)}），表示追蹤時整體而言${sr.r.m2 > sr.r.m1 ? mm.hi : mm.lo}`
+      : `，整體變化未達顯著（成對 t 檢定，${pText(sr.r.p)}），表示前後大致持平、個別差異較大`
+    out.slope = `${pairedDs.value.name} 的 ${sr.n} 位受試者中，${up} 位第 2 次的${mm.name}上升、${down} 位下降${avg}${verdict}${wearNote()}。`
+  }
+
+  // 相關矩陣：挑跨類別、顯著、最強的 3 組，用白話說明
+  const { labels, cells, n } = corr.value
+  if (n) {
+    const keys = labels.map((l) => METRICS.find((m) => m.label === l)?.key)
+    const pairs = []
+    for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
+      const c = cells[i][j]
+      if (c && c.p < 0.05) pairs.push({ a: keys[i], b: keys[j], ...c, dom: [DOMAIN[keys[i]], DOMAIN[keys[j]]].sort().join('-'), cross: DOMAIN[keys[i]] !== DOMAIN[keys[j]] })
+    }
+    const pool = (pairs.some((p) => p.cross) ? pairs.filter((p) => p.cross) : pairs).sort((x, y) => Math.abs(y.rho) - Math.abs(x.rho))
+    const usedDom = new Set()
+    const pick = pool.filter((p) => !usedDom.has(p.dom) && usedDom.add(p.dom)).slice(0, 3)
+    out.heat = !pick.length
+      ? `在 ${n} 位受試者中，不同類別的腕動儀指標之間沒有達顯著的相關（Spearman 等級相關，p 均 ≥ .05）${wearNote()}。`
+      : `在 ${n} 位受試者中，` + pick.map((p) => {
+          const ma = meaningOf(p.a), mb = meaningOf(p.b)
+          const pos = p.rho > 0
+          return `${ma.name}與${mb.name}呈${corrStrength(p.rho)}${pos ? '正' : '負'}相關（ρ = ${rhoText(p.rho)}，${pText(p.p)}），也就是${ma.hi}的人，往往${pos ? mb.hi : mb.lo}`
+        }).join('；') + `（Spearman 等級相關；相關性不代表因果關係）${wearNote()}。`
+  }
+
+  out.figTrend = `${shown.value.map((ds) => ds.name).join('、')} 在 ${METRICS.length} 項腕動儀指標的時間趨勢，依量測開始日期以${UNIT_WORD[unit.value]}平均呈現，可觀察各組指標是否隨時間（例如季節）而變化${wearNote()}。`
+  out.line = `${shown.value.map((ds) => ds.name).join('、')} 在 ${METRICS.length} 項腕動儀指標第 1 次與第 2 次量測的平均值，誤差線為${ERR_WORD[errType.value]}；線往上表示第 2 次的平均較高，往下表示較低${wearNote()}。`
+  return out
 })
 const pLabel = (r, prefix) => (r ? `${prefix} p = ${r.p < 0.001 ? '<.001' : r.p.toFixed(3)}` : '')
 
