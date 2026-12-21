@@ -62,6 +62,8 @@
           </el-dropdown-menu>
         </template>
       </el-dropdown>
+      <!-- 下載當前資料：這一天全部時段（含備註、註記、狀態），名單每週一、四 18:00 會被清除，可先存一份 -->
+      <el-button :icon="Download" :loading="exporting" :disabled="!visits.length" title="下載這一天全部時段的名單（含備註、註記、狀態）為 Excel" @click="exportCurrent">下載當前資料</el-button>
       <!-- 列印：用瀏覽器（Chrome）新分頁開啟這個時段的原始掛號名單，再按列印 -->
       <el-button v-if="sessionFiles.length <= 1" :icon="Printer" :disabled="!sessionFiles.length" @click="printFile(sessionFiles[0])">列印</el-button>
       <el-dropdown v-else trigger="click" @command="printFile">
@@ -332,6 +334,45 @@ const shownRows = computed(() => {
       (!k || (r.name || '').includes(k) || (r.chart_no || '').includes(k))
   )
 })
+/** 下載當前資料：檢視日期的全部時段，依時段、診號排序 */
+const exporting = ref(false)
+async function exportCurrent() {
+  exporting.value = true
+  try {
+    const XLSX = await import('xlsx') // 用到時才下載
+    const rows = [...visits.value].sort((a, b) => SESSIONS.indexOf(a.session) - SESSIONS.indexOf(b.session) || (a.clinic_no || 9999) - (b.clinic_no || 9999))
+    const aoa = [
+      ['看診日期', '時段', '診間', '醫師', '診號', '姓名', '性別', '年齡', '病歷號碼', '受試者', '註記', '黃色標示', '狀態', '備註'],
+      ...rows.map((r) => [
+        r.visit_date ? r.visit_date.replaceAll('-', '/') : '',
+        r.session || '',
+        r.room || '',
+        r.doctor || '',
+        r.clinic_no ?? '',
+        r.name || '',
+        r.gender || '',
+        r.age ?? '',
+        r.chart_no || '',
+        subjectsOf(r).map((s) => s.subject_code || s.group_name).join('、'),
+        tagList(r.tags).map((t) => t.label).join('、'),
+        r.highlight ? '是' : '',
+        r.status || '',
+        r.note || ''
+      ])
+    ]
+    const ws = XLSX.utils.aoa_to_sheet(aoa)
+    ws['!cols'] = [12, 6, 8, 10, 6, 10, 6, 6, 12, 14, 30, 8, 8, 50].map((wch) => ({ wch }))
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, '門診名單')
+    const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
+    saveBlob(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `門診名單_${date.value.replaceAll('-', '')}.xlsx`)
+  } catch (e) {
+    ElMessage.error('下載失敗：' + e.message)
+  } finally {
+    exporting.value = false
+  }
+}
+
 const metaLine = computed(() => {
   const r = sessionRows.value.find((x) => x.room || x.doctor || x.department)
   if (!r) return ''
