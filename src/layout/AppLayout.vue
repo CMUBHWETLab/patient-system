@@ -85,7 +85,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { EditPen, House, Link, UserFilled } from '@element-plus/icons-vue'
 
 /** 右上角的外部工具連結 */
@@ -95,6 +95,7 @@ import { auth, displayName, signOut, updateDisplayName } from '@/lib/auth'
 import { isDemo } from '@/lib/supabase'
 import { resetDemo } from '@/api/demo'
 import { runPurge } from '@/lib/purge'
+import { isOutdated } from '@/lib/version'
 
 const route = useRoute()
 const router = useRouter()
@@ -109,12 +110,27 @@ function onResize() {
   isMobile.value = m
 }
 // 自動清除（看診名單：週一、週四 18:00；資料暫存區：每天 18:00）：登入後馬上檢查一次，之後每分鐘檢查
+// 先確認這個分頁是最新版：網站重新部署後，舊分頁不可以再用舊規則清除資料（曾因此把提前上傳的名單刪掉）
 let purgeTimer
+let outdatedNotified = false
+async function tick() {
+  if (await isOutdated()) {
+    // 沒有開著的對話框（不會打斷編輯）或分頁在背景 → 直接重新載入成新版；否則提醒一次
+    const busy = document.querySelector('.el-overlay:not([style*="display: none"])')
+    if (document.visibilityState === 'hidden' || !busy) location.reload()
+    else if (!outdatedNotified) {
+      outdatedNotified = true
+      ElNotification({ title: '網站已更新', message: '請存好正在編輯的資料後重新整理（F5）。', type: 'warning', duration: 0 })
+    }
+    return // 舊版不執行自動清除
+  }
+  runPurge()
+}
 onMounted(() => {
   onResize()
   window.addEventListener('resize', onResize)
-  runPurge()
-  purgeTimer = setInterval(runPurge, 60 * 1000)
+  tick()
+  purgeTimer = setInterval(tick, 60 * 1000)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
