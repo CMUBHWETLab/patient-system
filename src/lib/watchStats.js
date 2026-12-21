@@ -155,6 +155,16 @@ export function parseWatchWorkbook(XLSX, data) {
 export const subjectOf = (code) => String(code || '').trim().replace(/(\d)[A-Za-z]$/, '$1')
 
 /**
+ * 跨資料來源比對受試者用的鍵：忽略 PBM 前綴、A/B 尾碼與編號前面的 0
+ * PBMLLD001A → LLD1、AD034 → AD34、PBMAD34 → AD34、MOHWB02 → MOHWB2
+ */
+export function subjectKey(code) {
+  const c = String(code || '').trim().toUpperCase().replace(/\s+/g, '')
+  const m = c.match(/(LLD|MOHWB|AD)\D*?0*(\d+)[A-Z]?$/)
+  return m ? m[1] + Number(m[2]) : c
+}
+
+/**
  * 每位受試者只取「最好的一次」量測：
  * 1. 有數值的指標最多（缺值最少）  2. 量測天數較長  3. 較早的一次
  * 完全沒有數值的量測不列入（例如退出、沒資料）。

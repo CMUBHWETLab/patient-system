@@ -85,15 +85,21 @@
         <div class="grid-2">
           <div class="card">
             <h3 class="card-title">資料組總覽</h3>
-            <p class="card-sub">分析人數 = 每人取一次量測後的人數；量測筆數含同一人的多次量測</p>
+            <p class="card-sub">分析人數 = 每人取一次量測後的人數；總量測人數 = 有量測資料的人數 / 受試者名單人數</p>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>組別</th><th class="num">分析人數</th><th class="num">量測筆數</th><th class="num">前後測</th><th>量測期間</th><th class="num">指標</th></tr></thead>
+                <thead><tr><th>組別</th><th class="num">分析人數</th><th class="num">總量測人數</th><th class="num">前後測</th><th>量測期間</th><th class="num">指標</th></tr></thead>
                 <tbody>
                   <tr v-for="ds in shown" :key="ds.name">
                     <td><span class="badge" :style="{ background: bgOf(ds), color: colorOf(ds) }">{{ ds.name }}</span></td>
                     <td class="num"><strong>{{ ds.best.length }}</strong></td>
-                    <td class="num">{{ ds.rows.length }}</td>
+                    <td class="num nowrap">
+                      <template v-if="coverage[ds.name].onList">
+                        {{ coverage[ds.name].measuredOnList }}<span class="muted"> / {{ coverage[ds.name].onList }}</span>
+                      </template>
+                      <span v-else :title="'受試者名單沒有這一組，無法比對'">{{ coverage[ds.name].measured }}</span>
+                      <button v-if="coverage[ds.name].notMeasured.length || coverage[ds.name].extra.length" class="miss-btn" title="查看受試者名單中缺少量測的人，以及不在名單上的編號" @click="openCov(ds)">查看缺失</button>
+                    </td>
                     <td class="num">{{ pairCount(ds) }}</td>
                     <td>{{ dateRange(ds.rows) }}</td>
                     <td class="num">{{ ds.found.length }} / {{ METRICS.length }}</td>
@@ -455,6 +461,29 @@
       </section>
     </template>
 
+    <!-- 與受試者名單比對：缺少量測的人 -->
+    <el-dialog v-model="covOpen" :title="`${covName} 與受試者名單比對`" width="560px">
+      <template v-if="covData">
+        <h4 class="miss-h">受試者名單中、沒有量測資料（{{ covData.notMeasured.length }} 位）</h4>
+        <div v-if="covData.notMeasured.length" class="table-wrap">
+          <table>
+            <thead><tr><th>編號</th><th>原因</th></tr></thead>
+            <tbody>
+              <tr v-for="r in covData.notMeasured" :key="r.code"><td>{{ r.code }}</td><td>{{ r.reason }}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-else class="muted">沒有，名單上的人都有量測資料</p>
+
+        <template v-if="covData.extra.length">
+          <h4 class="miss-h">有量測資料、但不在受試者名單（{{ covData.extra.length }} 位）</h4>
+          <p class="muted">{{ covData.extra.join('、') }}</p>
+          <p class="muted">請確認編號是否正確，或受試者名單是否需要補上。</p>
+        </template>
+        <p class="muted miss-foot">比對時忽略 PBM 前綴、A / B（第幾次）尾碼與編號前面的 0，例如 PBMLLD001A = LLD001。</p>
+      </template>
+    </el-dialog>
+
     <!-- 配戴率缺失名單 -->
     <el-dialog v-model="missOpen" :title="`${missDs?.name || ''} 沒有配戴率的量測`" width="720px">
       <template v-if="missDs">
@@ -513,7 +542,7 @@ import { spearman } from '@/lib/corr'
 import { svgToPng } from '@/lib/svgPng'
 import { esc } from '@/lib/svgTip'
 import { DPI_MAX, DPI_MIN, EXPORT_DPI } from '@/composables/useSmallMultiples'
-import { METRICS, bestPerSubject, describe, pairsOf, subjectOf, trendOf, wearMissReason } from '@/lib/watchStats'
+import { METRICS, bestPerSubject, describe, pairsOf, subjectKey, subjectOf, trendOf, wearMissReason } from '@/lib/watchStats'
 import { fmtP, pairedTTest, tCritical, welchTTest } from '@/lib/ttest'
 import { readWatchExcel } from '@/lib/readWatchExcel'
 import { saveBlob } from '@/lib/download'
@@ -549,9 +578,52 @@ async function loadDatasets() {
   }
 }
 
+// 受試者名單（只取組別與編號，用來比對誰沒有量測）
+const roster = ref({})
+async function loadRoster() {
+  try {
+    const by = {}
+    for (const r of await api.list('subjects')) if (r.subject_code) (by[r.group_name] ||= []).push(r.subject_code)
+    roster.value = by
+  } catch {
+    roster.value = {}
+  }
+}
+const rosterOf = (name) => {
+  const n = String(name || '').trim().toUpperCase()
+  const g = Object.keys(roster.value).find((k) => n === k) || Object.keys(roster.value).find((k) => n.startsWith(k))
+  return g ? roster.value[g] : []
+}
+const byCodeNum = (a, b) => a.localeCompare(b, undefined, { numeric: true })
+function coverageOf(ds) {
+  const measured = new Map() // key → 顯示用編號
+  const noData = new Map()
+  for (const r of ds.allRows) {
+    const k = subjectKey(r.code)
+    if (!k) continue
+    if (filled(r)) measured.set(k, subjectOf(r.code))
+    else noData.set(k, subjectOf(r.code))
+  }
+  const list = new Map(rosterOf(ds.name).map((c) => [subjectKey(c), c]))
+  const notMeasured = [...list]
+    .filter(([k]) => !measured.has(k))
+    .map(([k, code]) => ({ code, reason: noData.has(k) ? '未有任何配戴資料（Excel 有這位受試者，但各項指標都是空白或 N/A）' : '腕動儀 Excel 中沒有這位受試者' }))
+    .sort((a, b) => byCodeNum(a.code, b.code))
+  const extra = [...measured].filter(([k]) => !list.has(k)).map(([, c]) => c).sort(byCodeNum)
+  return { measured: measured.size, onList: list.size, measuredOnList: measured.size - extra.length, notMeasured, extra }
+}
+const coverage = computed(() => Object.fromEntries(shown.value.map((ds) => [ds.name, coverageOf(ds)])))
+const covOpen = ref(false)
+const covName = ref('')
+const covData = computed(() => coverage.value[covName.value])
+function openCov(ds) {
+  covName.value = ds.name
+  covOpen.value = true
+}
+
 // 切回這個分頁時自動更新（其他電腦可能剛上傳新資料）
-const onVisible = () => { if (document.visibilityState === 'visible') loadDatasets() }
-onMounted(() => { loadDatasets(); document.addEventListener('visibilitychange', onVisible) })
+const onVisible = () => { if (document.visibilityState === 'visible') { loadDatasets(); loadRoster() } }
+onMounted(() => { loadDatasets(); loadRoster(); document.addEventListener('visibilitychange', onVisible) })
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 
 /**

@@ -69,6 +69,7 @@
   border: 1px solid #fca5a5; border-radius: 10px; background: #fff1f2; color: #be123c; cursor: pointer;
 }
 .rpt .miss-btn:hover { background: #ffe4e6; }
+.rpt td.nowrap { white-space: nowrap; }
 .miss-h { margin: 4px 0 8px; font-size: 14px; }
 .miss-h ~ .miss-h { margin-top: 18px; }
 .miss-foot { margin: 14px 0 0; font-size: 12px; }
