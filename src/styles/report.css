@@ -64,6 +64,14 @@
 .rpt .wear-input { width: 215px; }
 .rpt .wear-list { max-height: 360px; overflow-y: auto; }
 .rpt .wear-foot { margin: 8px 0 0; font-size: 12px; }
+.rpt .miss-btn {
+  margin-left: 8px; padding: 1px 8px; font-size: 12px; line-height: 18px;
+  border: 1px solid #fca5a5; border-radius: 10px; background: #fff1f2; color: #be123c; cursor: pointer;
+}
+.rpt .miss-btn:hover { background: #ffe4e6; }
+.miss-h { margin: 4px 0 8px; font-size: 14px; }
+.miss-h ~ .miss-h { margin-top: 18px; }
+.miss-foot { margin: 14px 0 0; font-size: 12px; }
 .rpt td.wear-low { color: #be123c; font-weight: 700; }
 
 /* KPI */

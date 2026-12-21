@@ -122,7 +122,10 @@
               <tbody>
                 <tr v-for="w in wearRows" :key="w.ds.name">
                   <td><span class="badge" :style="{ background: bgOf(w.ds), color: colorOf(w.ds) }">{{ w.ds.name }}</span></td>
-                  <td class="num">{{ w.s.n }}<span v-if="w.unknown" class="muted" :title="`${w.unknown} 筆量測沒有配戴率紀錄`"> / {{ w.s.n + w.unknown }}</span></td>
+                  <td class="num">
+                    {{ w.s.n }}<span v-if="w.unknown" class="muted" :title="`${w.unknown} 筆量測沒有配戴率紀錄`"> / {{ w.s.n + w.unknown }}</span>
+                    <button v-if="w.unknown || w.empty" class="miss-btn" :title="'查看沒有配戴率的量測與原因'" @click="openMiss(w.ds)">查看缺失</button>
+                  </td>
                   <td class="num">{{ meanSd(w.s, 1) }}</td>
                   <td class="num">{{ medIqr(w.s, 1) }}</td>
                   <td class="num">{{ minMax(w.s, 1) }}</td>
@@ -451,6 +454,46 @@
         </div>
       </section>
     </template>
+
+    <!-- 配戴率缺失名單 -->
+    <el-dialog v-model="missOpen" :title="`${missDs?.name || ''} 沒有配戴率的量測`" width="720px">
+      <template v-if="missDs">
+        <h4 class="miss-h">有量測資料、但沒有配戴率（{{ missList.noWear.length }} 筆，即「有紀錄」a / b 中少的那幾筆）</h4>
+        <div v-if="missList.noWear.length" class="table-wrap">
+          <table>
+            <thead><tr><th>編號</th><th class="num">第幾次</th><th>量測開始</th><th>缺失原因</th><th>備註</th></tr></thead>
+            <tbody>
+              <tr v-for="(r, i) in missList.noWear" :key="'w' + i">
+                <td>{{ r.code || '—' }}</td>
+                <td class="num">{{ r.visit }}</td>
+                <td>{{ r.start ? r.start.replaceAll('-', '/') : '—' }}</td>
+                <td>{{ wearMissReason(r) }}</td>
+                <td>{{ r.note || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-else class="muted">沒有</p>
+
+        <template v-if="missList.empty.length">
+          <h4 class="miss-h">沒有量測資料（{{ missList.empty.length }} 筆，不列入 a / b）</h4>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>編號</th><th class="num">第幾次</th><th>缺失原因</th><th>備註</th></tr></thead>
+              <tbody>
+                <tr v-for="(r, i) in missList.empty" :key="'e' + i">
+                  <td>{{ r.code || '—' }}</td>
+                  <td class="num">{{ r.visit }}</td>
+                  <td>Excel 中這一列的各項指標都是空白或 N/A（這次沒有量測資料），所以也沒有配戴率</td>
+                  <td>{{ r.note || '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+        <p class="muted miss-foot">原因依上傳的 Excel 內容判斷。若要補上，請在 Excel 填入配戴率後重新上傳。</p>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -470,7 +513,7 @@ import { spearman } from '@/lib/corr'
 import { svgToPng } from '@/lib/svgPng'
 import { esc } from '@/lib/svgTip'
 import { DPI_MAX, DPI_MIN, EXPORT_DPI } from '@/composables/useSmallMultiples'
-import { METRICS, bestPerSubject, describe, pairsOf, subjectOf, trendOf } from '@/lib/watchStats'
+import { METRICS, bestPerSubject, describe, pairsOf, subjectOf, trendOf, wearMissReason } from '@/lib/watchStats'
 import { fmtP, pairedTTest, tCritical, welchTTest } from '@/lib/ttest'
 import { readWatchExcel } from '@/lib/readWatchExcel'
 import { saveBlob } from '@/lib/download'
@@ -616,10 +659,23 @@ const wearRows = computed(() =>
       high: vals.filter((v) => v >= WEAR_HIGH).length,
       mid: vals.filter((v) => v >= WEAR_LOW && v < WEAR_HIGH).length,
       low: vals.filter((v) => v < WEAR_LOW).length,
-      unknown: ds.allRows.filter((r) => r.wear == null && filled(r)).length
+      unknown: ds.allRows.filter((r) => r.wear == null && filled(r)).length,
+      empty: ds.allRows.filter((r) => r.wear == null && !filled(r)).length
     }
   })
 )
+// 缺失名單彈窗
+const missOpen = ref(false)
+const missName = ref('')
+const missDs = computed(() => shown.value.find((d) => d.name === missName.value))
+const missList = computed(() => {
+  const rows = (missDs.value?.allRows || []).filter((r) => r.wear == null)
+  return { noWear: rows.filter(filled), empty: rows.filter((r) => !filled(r)) }
+})
+function openMiss(ds) {
+  missName.value = ds.name
+  missOpen.value = true
+}
 const pctText = (k, n) => (n ? `${k}（${Math.round((k / n) * 100)}%）` : '—')
 const wearGroups = computed(() =>
   shown.value.map((ds) => ({
