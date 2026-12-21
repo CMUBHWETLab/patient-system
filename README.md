@@ -46,6 +46,7 @@ npm run dev
 
 1. 到 <https://supabase.com> 註冊並建立專案（Region 選 **Northeast Asia (Tokyo)** 或 **Southeast Asia (Singapore)**，台灣連線較快）。
 2. 左側 **SQL Editor** → New query → 貼上 [`supabase/schema.sql`](supabase/schema.sql) 全部內容 → **Run**。
+   接著同樣執行 [`supabase/app_settings.sql`](supabase/app_settings.sql)（系統設定）與 [`supabase/outpatient_notes.sql`](supabase/outpatient_notes.sql)（門診患者備註）。
 3. **Authentication → Users → Add user**，建立登入帳號（勾選 Auto Confirm）。
    - 建議到 **Authentication → Sign In / Providers** 關閉 **Allow new users to sign up**，這樣只有你建立的帳號能登入。
 4. **Project Settings → API**，複製 `Project URL` 和 `anon public` key。

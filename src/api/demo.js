@@ -4,7 +4,7 @@ import { clearFiles, deleteFile, getFile, putFile } from '@/lib/fileStore'
 
 const KEY = 'lite-erp-demo-db-v5'
 
-const TABLES = ['patients', 'visits', 'subjects', 'schedule_files', 'patient_meds', 'drug_choices', 'temp_files']
+const TABLES = ['patients', 'visits', 'subjects', 'schedule_files', 'patient_meds', 'drug_choices', 'temp_files', 'outpatient_notes']
 const emptyDb = () => ({
   ...Object.fromEntries(TABLES.map((t) => [t, []])),
   seq: Object.fromEntries(TABLES.map((t) => [t, 0])),
