@@ -484,7 +484,7 @@
                 <tr v-for="(r, i) in missList.empty" :key="'e' + i">
                   <td>{{ r.code || '—' }}</td>
                   <td class="num">{{ r.visit }}</td>
-                  <td>Excel 中這一列的各項指標都是空白或 N/A（這次沒有量測資料），所以也沒有配戴率</td>
+                  <td>未有任何配戴資料</td>
                   <td>{{ r.note || '—' }}</td>
                 </tr>
               </tbody>

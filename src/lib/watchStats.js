@@ -78,7 +78,7 @@ export function toWear(v) {
 
 /** 配戴率缺失的原因（依 Excel 配戴率欄位的原始內容） */
 export function wearMissReason(r) {
-  if (!('wearRaw' in r)) return '原因未保存（請重新上傳 Excel 後再查看）'
+  if (!('wearRaw' in r)) return 'Excel 的配戴率欄位沒有有效數值（N/A、空白或不是 0–100 的數字）'
   const raw = r.wearRaw
   if (raw === '') return 'Excel 的配戴率欄位是空白'
   if (/^n\/?a$/i.test(raw)) return 'Excel 的配戴率欄位填 N/A'
