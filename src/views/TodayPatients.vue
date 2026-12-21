@@ -116,8 +116,7 @@
       </el-table-column>
       <el-table-column label="備註" min-width="160">
         <template #default="{ row }">
-          <div v-for="n in linkedNotesOf(row)" :key="n.id" class="note linked-note" title="來自「門診患者備註」（依姓名、性別、年齡自動帶入；要修改請到門診患者備註）">{{ n.note }}</div>
-          <div class="note">{{ row.note }}</div>
+          <div class="note">{{ noteText(row) }}</div>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="180" fixed="right">
@@ -270,6 +269,12 @@ const outNoteIndex = computed(() => {
   }
   return map
 })
+/** 備註欄顯示：門診患者備註＋這次看診的備註；內容相同（或已包含）的只顯示一次 */
+function noteText(row) {
+  const own = String(row.note || '').trim()
+  const linked = [...new Set(linkedNotesOf(row).map((n) => n.note.trim()))].filter((t) => !own.includes(t))
+  return [...linked, own].filter(Boolean).join('\n')
+}
 const YEAR_MS = 365.25 * 24 * 3600 * 1000
 function linkedNotesOf(row) {
   if (!row.name) return []
@@ -662,7 +667,6 @@ onBeforeUnmount(() => clearInterval(timer))
 /* 滑鼠滑過時顏色直接切換，不要 0.25 秒的漸變（漸變途中在部分螢幕上會短暫閃出線條） */
 :deep(.el-table__body td.el-table__cell) { transition: none; }
 .note { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
-.linked-note { color: #b45309; background: #fffbeb; border-left: 3px solid #f59e0b; padding: 2px 6px; margin: 2px 0; border-radius: 2px; }
 .status-select { width: 96px; }
 .st-已報到 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #409eff inset; }
 .st-已看診 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #67c23a inset; }
