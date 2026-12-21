@@ -8,6 +8,8 @@
       <el-button type="primary" :icon="Plus" @click="openDialog()">新增患者</el-button>
     </div>
 
+    <p class="muted hint">這裡的註記會自動顯示在「門診患者管理」同名患者的備註欄（性別、年齡不符的同名者不會帶入）。</p>
+
     <el-alert v-if="missingTable" type="warning" :closable="false" show-icon class="mb"
       title="資料庫還沒有「門診患者備註」資料表，請先在 Supabase 的 SQL Editor 執行 supabase/outpatient_notes.sql" />
 
@@ -160,5 +162,6 @@ onMounted(load)
 .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .spacer { flex: 1; }
 .mb { margin-bottom: 12px; }
+.hint { margin: -4px 0 10px; font-size: 12px; }
 .note { white-space: pre-wrap; word-break: break-word; }
 </style>

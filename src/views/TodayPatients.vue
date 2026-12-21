@@ -115,7 +115,10 @@
         </template>
       </el-table-column>
       <el-table-column label="備註" min-width="160">
-        <template #default="{ row }"><div class="note">{{ row.note }}</div></template>
+        <template #default="{ row }">
+          <div v-for="n in linkedNotesOf(row)" :key="n.id" class="note linked-note" title="來自「門診患者備註」（依姓名、性別、年齡自動帶入；要修改請到門診患者備註）">{{ n.note }}</div>
+          <div class="note">{{ row.note }}</div>
+        </template>
       </el-table-column>
       <el-table-column label="操作" width="180" fixed="right">
         <template #default="{ row }">
@@ -254,6 +257,31 @@ const subjects = ref([])
 const subjectIndex = computed(() => indexSubjectsByName(subjects.value))
 const subjectsOf = (row) => (row.name ? matchSubjects(subjectIndex.value, row.name, row.age) : [])
 
+// 門診患者備註：依姓名（再用性別、年齡排除同名）自動帶到備註欄；只顯示、不寫進這次看診，所以自動清除不影響
+const outNotes = ref([])
+const normName = (n) => String(n || '').replace(/\s+/g, '')
+const outNoteIndex = computed(() => {
+  const map = new Map()
+  for (const n of outNotes.value) {
+    if (!n.name || !String(n.note || '').trim()) continue
+    const k = normName(n.name)
+    if (!map.has(k)) map.set(k, [])
+    map.get(k).push(n)
+  }
+  return map
+})
+const YEAR_MS = 365.25 * 24 * 3600 * 1000
+function linkedNotesOf(row) {
+  if (!row.name) return []
+  return (outNoteIndex.value.get(normName(row.name)) || []).filter((n) => {
+    if (n.gender && row.gender && n.gender !== row.gender) return false
+    if (n.age == null || row.age == null) return true
+    // 備註裡的年齡是建立當時的年齡：加上經過的年數再比，誤差 1 歲內算同一人
+    const years = n.created_at && row.visit_date ? (new Date(row.visit_date) - new Date(n.created_at)) / YEAR_MS : 0
+    return Math.abs(row.age - (n.age + Math.max(0, years))) <= 1.5
+  })
+}
+
 /** 註記只屬於這次看診 */
 async function setTags(row, tags) {
   const old = row.tags
@@ -342,7 +370,7 @@ async function exportCurrent() {
     const XLSX = await import('xlsx') // 用到時才下載
     const rows = [...visits.value].sort((a, b) => SESSIONS.indexOf(a.session) - SESSIONS.indexOf(b.session) || (a.clinic_no || 9999) - (b.clinic_no || 9999))
     const aoa = [
-      ['看診日期', '時段', '診間', '醫師', '診號', '姓名', '性別', '年齡', '病歷號碼', '受試者', '註記', '黃色標示', '狀態', '備註'],
+      ['看診日期', '時段', '診間', '醫師', '診號', '姓名', '性別', '年齡', '病歷號碼', '受試者', '註記', '黃色標示', '狀態', '門診患者備註', '備註'],
       ...rows.map((r) => [
         r.visit_date ? r.visit_date.replaceAll('-', '/') : '',
         r.session || '',
@@ -357,11 +385,12 @@ async function exportCurrent() {
         tagList(r.tags).map((t) => t.label).join('、'),
         r.highlight ? '是' : '',
         r.status || '',
+        linkedNotesOf(r).map((n) => n.note).join('\n'),
         r.note || ''
       ])
     ]
     const ws = XLSX.utils.aoa_to_sheet(aoa)
-    ws['!cols'] = [12, 6, 8, 10, 6, 10, 6, 6, 12, 14, 30, 8, 8, 50].map((wch) => ({ wch }))
+    ws['!cols'] = [12, 6, 8, 10, 6, 10, 6, 6, 12, 14, 30, 8, 8, 40, 50].map((wch) => ({ wch }))
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, '門診名單')
     const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
@@ -382,10 +411,11 @@ const metaLine = computed(() => {
 async function load() {
   loading.value = true
   try {
-    ;[visits.value, patients.value, subjects.value, scheduleFiles.value] = await Promise.all([
+    ;[visits.value, patients.value, subjects.value, outNotes.value, scheduleFiles.value] = await Promise.all([
       api.listVisits(date.value),
       api.list('patients'),
       api.list('subjects').catch(() => []), // 尚未建立受試者資料表時不影響門診名單
+      api.list('outpatient_notes').catch(() => []), // 尚未建立門診患者備註資料表時不影響門診名單
       api.listScheduleFiles(date.value).catch(() => [])
     ])
   } catch (e) {
@@ -632,6 +662,7 @@ onBeforeUnmount(() => clearInterval(timer))
 /* 滑鼠滑過時顏色直接切換，不要 0.25 秒的漸變（漸變途中在部分螢幕上會短暫閃出線條） */
 :deep(.el-table__body td.el-table__cell) { transition: none; }
 .note { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
+.linked-note { color: #b45309; background: #fffbeb; border-left: 3px solid #f59e0b; padding: 2px 6px; margin: 2px 0; border-radius: 2px; }
 .status-select { width: 96px; }
 .st-已報到 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #409eff inset; }
 .st-已看診 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #67c23a inset; }
