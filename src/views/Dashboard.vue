@@ -462,14 +462,21 @@
     </template>
 
     <!-- 與受試者名單比對：缺少量測的人 -->
-    <el-dialog v-model="covOpen" :title="`${covName} 與受試者名單比對`" width="560px">
+    <el-dialog v-model="covOpen" :title="`${covName} 與受試者名單比對`" width="720px">
       <template v-if="covData">
         <h4 class="miss-h">受試者名單中、沒有量測資料（{{ covData.notMeasured.length }} 位）</h4>
         <div v-if="covData.notMeasured.length" class="table-wrap">
           <table>
-            <thead><tr><th>編號</th><th>原因</th></tr></thead>
+            <thead><tr><th>編號</th><th>原因</th><th class="note-col">備註</th></tr></thead>
             <tbody>
-              <tr v-for="r in covData.notMeasured" :key="r.code"><td>{{ r.code }}</td><td>{{ r.reason }}</td></tr>
+              <tr v-for="r in covData.notMeasured" :key="r.code">
+                <td>{{ r.code }}</td>
+                <td>{{ r.reason }}</td>
+                <td>
+                  <el-input :model-value="noteDraft[r.code] ?? missNoteOf(r.code)" size="small" placeholder="輸入備註，Enter 儲存"
+                    @update:model-value="(v) => (noteDraft[r.code] = v)" @blur="commitNote(r.code)" @keydown.enter="(e) => onNoteEnter(e, r.code)" />
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -614,14 +621,53 @@ const coverage = computed(() => Object.fromEntries(shown.value.map((ds) => [ds.n
 const covOpen = ref(false)
 const covName = ref('')
 const covData = computed(() => coverage.value[covName.value])
+// 缺少量測者的備註：存在 app_settings（key = watch_miss_notes，內容為 { 受試者鍵: 備註 } 的 JSON），每台電腦都一樣
+const MISS_NOTE_KEY = 'watch_miss_notes'
+const missNotes = ref({})
+const noteDraft = ref({})
+const parseNotes = (v) => { try { return JSON.parse(v || '{}') || {} } catch { return {} } }
+async function loadMissNotes() {
+  try { missNotes.value = parseNotes(await api.getSetting(MISS_NOTE_KEY)) } catch { missNotes.value = {} }
+}
+const missNoteOf = (code) => missNotes.value[subjectKey(code)] || ''
+/** Enter = 儲存；中文輸入法選字時的 Enter 不算 */
+function onNoteEnter(e, code) {
+  if (e.isComposing || e.keyCode === 229) return
+  e.preventDefault()
+  commitNote(code)
+}
+const savingNotes = new Set()
+async function commitNote(code) {
+  const draft = noteDraft.value[code]
+  if (draft === undefined || savingNotes.has(code)) return
+  const text = draft.trim()
+  if (text === missNoteOf(code)) { delete noteDraft.value[code]; return }
+  savingNotes.add(code)
+  try {
+    // 先讀最新的再合併，避免蓋掉其他電腦剛存的備註
+    const notes = parseNotes(await api.getSetting(MISS_NOTE_KEY))
+    if (text) notes[subjectKey(code)] = text
+    else delete notes[subjectKey(code)]
+    await api.setSetting(MISS_NOTE_KEY, Object.keys(notes).length ? JSON.stringify(notes) : '')
+    missNotes.value = notes
+    delete noteDraft.value[code]
+    ElMessage.success(text ? `已儲存 ${code} 的備註` : `已清除 ${code} 的備註`)
+  } catch (e) {
+    ElMessage.error('備註儲存失敗：' + e.message)
+  } finally {
+    savingNotes.delete(code)
+  }
+}
 function openCov(ds) {
+  noteDraft.value = {}
+  loadMissNotes()
   covName.value = ds.name
   covOpen.value = true
 }
 
 // 切回這個分頁時自動更新（其他電腦可能剛上傳新資料）
-const onVisible = () => { if (document.visibilityState === 'visible') { loadDatasets(); loadRoster() } }
-onMounted(() => { loadDatasets(); loadRoster(); document.addEventListener('visibilitychange', onVisible) })
+const onVisible = () => { if (document.visibilityState === 'visible') { loadDatasets(); loadRoster(); loadMissNotes() } }
+onMounted(() => { loadDatasets(); loadRoster(); loadMissNotes(); document.addEventListener('visibilitychange', onVisible) })
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 
 /**

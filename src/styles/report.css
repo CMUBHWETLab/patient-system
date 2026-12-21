@@ -72,6 +72,7 @@
 .rpt td.nowrap { white-space: nowrap; }
 .miss-h { margin: 4px 0 8px; font-size: 14px; }
 .miss-h ~ .miss-h { margin-top: 18px; }
+.rpt th.note-col { width: 45%; }
 .rpt td.wear-low { color: #be123c; font-weight: 700; }
 
 /* KPI */
