@@ -17,7 +17,7 @@
           <el-upload :auto-upload="false" :show-file-list="false" accept=".xlsx,.xls" multiple :on-change="onPickFile">
             <button class="hbtn primary" :disabled="parsing"><el-icon><Upload /></el-icon>{{ parsing ? '讀取中…' : '上傳 Excel' }}</button>
           </el-upload>
-          <button v-if="datasets.length" class="hbtn" :disabled="downloadingTable" @click="downloadCurrentTable"><el-icon><Download /></el-icon>下載當前表格</button>
+          <button v-if="datasets.length" class="hbtn" :disabled="downloadingTable" @click="downloadCurrentTable"><el-icon><Download /></el-icon>下載分析結果</button>
           <button v-if="datasets.length" class="hbtn danger" @click="clearAll"><el-icon><Delete /></el-icon>清除資料</button>
         </div>
       </div>
@@ -681,9 +681,10 @@ onMounted(() => { loadDatasets(); loadRoster(); loadMissNotes(); document.addEve
 onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 
 /**
- * 下載當前表格（Excel）：
- *   「描述性統計」工作表 = 畫面上的統計表（目前勾選的資料組）
- *   每組一個工作表 = 系統裡目前的資料（編號、第幾次量測、量測開始日期、天數、17 個指標）
+ * 下載分析結果（Excel）：
+ *   「描述性統計」工作表 = 畫面上的統計表（目前勾選的資料組），第一列為配戴率
+ *   「配戴率」工作表 = 配戴率摘要（全部量測，與畫面上的配戴率表相同）
+ *   每組一個工作表 = 系統裡目前的資料（編號、第幾次量測、量測開始日期、天數、配戴率、17 個指標）
  */
 const downloadingTable = ref(false)
 async function downloadCurrentTable() {
@@ -696,6 +697,10 @@ async function downloadCurrentTable() {
     const sub = ['N', '平均 ± SD', '中位數 [Q1–Q3]', '最小–最大']
     const head1 = ['指標', ...shown.value.flatMap((ds) => [ds.name, '', '', ''])]
     const head2 = ['', ...shown.value.flatMap(() => sub)]
+    // 配戴率：全部量測（不受門檻影響，與畫面上的配戴率表一致）
+    const wearBody = hasWear.value
+      ? [['配戴率（%）（全部量測）', ...wearRows.value.flatMap((w) => [w.s.n || '—', meanSd(w.s, 1), medIqr(w.s, 1), minMax(w.s, 1)])]]
+      : []
     const body = descRows.value.map((row) => [
       label(row.metric),
       ...shown.value.flatMap((ds) => {
@@ -704,10 +709,23 @@ async function downloadCurrentTable() {
         return [s?.n || '—', meanSd(s, d), medIqr(s, d), minMax(s, d)]
       })
     ])
-    const desc = XLSX.utils.aoa_to_sheet([head1, head2, ...body, [], ['每位受試者只取一次量測：缺值最少的一次；一樣多時取量測天數較長的一次。']])
+    const desc = XLSX.utils.aoa_to_sheet([head1, head2, ...wearBody, ...body, [], ['每位受試者只取一次量測：缺值最少的一次；一樣多時取量測天數較長的一次。']])
     desc['!merges'] = shown.value.map((_, i) => ({ s: { r: 0, c: 1 + i * 4 }, e: { r: 0, c: 4 + i * 4 } }))
     desc['!cols'] = [{ wch: 24 }, ...shown.value.flatMap(() => [{ wch: 5 }, { wch: 16 }, { wch: 22 }, { wch: 16 }])]
     XLSX.utils.book_append_sheet(wb, desc, '描述性統計')
+
+    if (hasWear.value) {
+      const pct = (k, n) => (n ? `${k}（${Math.round((k / n) * 100)}%）` : '—')
+      const wearAoa = [
+        ['組別', '有配戴率的量測', '沒有配戴率的量測', '平均 ± SD', '中位數 [Q1–Q3]', '最小–最大', `≥ ${WEAR_HIGH}%`, `${WEAR_LOW}–${WEAR_HIGH}%`, `< ${WEAR_LOW}%`],
+        ...wearRows.value.map((w) => [w.ds.name, w.s.n, w.unknown, meanSd(w.s, 1), medIqr(w.s, 1), minMax(w.s, 1), pct(w.high, w.s.n), pct(w.mid, w.s.n), pct(w.low, w.s.n)]),
+        [],
+        [`配戴率以全部量測計算${wearMin.value != null ? `；其他統計已排除配戴率低於 ${wearMin.value}% 的量測` : ''}。`]
+      ]
+      const wsW = XLSX.utils.aoa_to_sheet(wearAoa)
+      wsW['!cols'] = [10, 14, 16, 14, 20, 14, 12, 12, 12].map((wch) => ({ wch }))
+      XLSX.utils.book_append_sheet(wb, wsW, '配戴率')
+    }
 
     for (const ds of shown.value) {
       const metrics = METRICS.filter((m) => ds.found.includes(m.key))
@@ -721,7 +739,7 @@ async function downloadCurrentTable() {
       XLSX.utils.book_append_sheet(wb, ws, ds.name.replace(/[\\/?*[\]:]/g, '_').slice(0, 31))
     }
     const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
-    saveBlob(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `腕動儀_當前表格_${shown.value.map((d) => d.name).join('_')}.xlsx`)
+    saveBlob(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `腕動儀_分析結果_${shown.value.map((d) => d.name).join('_')}.xlsx`)
   } catch (e) {
     ElMessage.error('下載失敗：' + e.message)
   } finally {
