@@ -684,7 +684,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
  * 下載分析結果（Excel）：
  *   「描述性統計」工作表 = 畫面上的統計表（目前勾選的資料組），第一列為配戴率
  *   「配戴率」工作表 = 配戴率摘要（全部量測，與畫面上的配戴率表相同）
- *   每組一個工作表 = 系統裡目前的資料（編號、第幾次量測、量測開始日期、天數、配戴率、17 個指標）
+ *   每組一個工作表 = 系統裡目前的資料（編號、第幾次量測、量測開始日期、天數、17 個指標、配戴率（最後一欄，與原始 Excel 相同））
  */
 const downloadingTable = ref(false)
 async function downloadCurrentTable() {
@@ -731,11 +731,11 @@ async function downloadCurrentTable() {
       const metrics = METRICS.filter((m) => ds.found.includes(m.key))
       const withWear = ds.rows.some((r) => r.wear != null)
       const aoa = [
-        ['編號', '第幾次量測', '量測開始日期', '量測天數', ...(withWear ? ['配戴率（%）'] : []), ...metrics.map(label)],
-        ...ds.rows.map((r) => [r.code, r.visit, r.start ? r.start.replaceAll('-', '/') : '', r.days ?? '', ...(withWear ? [r.wear ?? ''] : []), ...metrics.map((m) => r.values[m.key] ?? '')])
+        ['編號', '第幾次量測', '量測開始日期', '量測天數', ...metrics.map(label), ...(withWear ? ['配戴率（%）'] : [])],
+        ...ds.rows.map((r) => [r.code, r.visit, r.start ? r.start.replaceAll('-', '/') : '', r.days ?? '', ...metrics.map((m) => r.values[m.key] ?? ''), ...(withWear ? [r.wear ?? ''] : [])])
       ]
       const ws = XLSX.utils.aoa_to_sheet(aoa)
-      ws['!cols'] = [{ wch: 13 }, { wch: 10 }, { wch: 13 }, { wch: 9 }, ...(withWear ? [{ wch: 11 }] : []), ...metrics.map(() => ({ wch: 14 }))]
+      ws['!cols'] = [{ wch: 13 }, { wch: 10 }, { wch: 13 }, { wch: 9 }, ...metrics.map(() => ({ wch: 14 })), ...(withWear ? [{ wch: 11 }] : [])]
       XLSX.utils.book_append_sheet(wb, ws, ds.name.replace(/[\\/?*[\]:]/g, '_').slice(0, 31))
     }
     const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
