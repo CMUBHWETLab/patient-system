@@ -1,9 +1,9 @@
 // 多重用藥分析：藥物分類（沿用「多重用藥統計分析報告」的編碼）與無母數統計
 // 不依賴 Vue，瀏覽器與 Node 都能用
 import DICT from './drugDict.json'
-import { bh, mannWhitney, normalSf, rankAll } from './nonparam.js'
+import { bh, chiSquareP, kruskalWallis, logGamma, mannWhitney } from './nonparam.js'
 
-export { bh, mannWhitney }
+export { bh, chiSquareP, kruskalWallis, mannWhitney }
 
 /** 藥物類別：中文名稱與顏色（與報告的 med-pill 配色一致） */
 export const CLASS_INFO = {
@@ -74,60 +74,7 @@ export function profileOf(rec, group) {
 
 // ======================= 統計 =======================
 
-function logGamma(x) {
-  const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]
-  let y = x
-  const tmp = x + 5.5 - (x + 0.5) * Math.log(x + 5.5)
-  let ser = 1.000000000190015
-  for (const ci of c) ser += ci / ++y
-  return -tmp + Math.log((2.5066282746310005 * ser) / x)
-}
 const logChoose = (n, k) => logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1)
-
-/** 正規化上不完全 Gamma Q(a, x) */
-function gammaQ(a, x) {
-  if (x <= 0) return 1
-  const gln = logGamma(a)
-  if (x < a + 1) {
-    let sum = 1 / a, del = sum, ap = a
-    for (let n = 0; n < 500; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 3e-14) break }
-    return 1 - sum * Math.exp(-x + a * Math.log(x) - gln)
-  }
-  let b = x + 1 - a, c = 1e300, d = 1 / b, h = d
-  for (let i = 1; i < 500; i++) {
-    const an = -i * (i - a)
-    b += 2
-    d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300
-    c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300
-    d = 1 / d
-    const del = d * c
-    h *= del
-    if (Math.abs(del - 1) < 3e-14) break
-  }
-  return Math.exp(-x + a * Math.log(x) - gln) * h
-}
-/** 卡方分布右尾機率 */
-export const chiSquareP = (x, df) => gammaQ(df / 2, x / 2)
-
-/** Kruskal–Wallis（含同值校正）：groups = [[數值…], …] → { H, df, p } */
-export function kruskalWallis(groups) {
-  const gs = groups.filter((g) => g.length)
-  if (gs.length < 2) return null
-  const all = gs.flat()
-  const N = all.length
-  const { r, ties } = rankAll(all)
-  let H = 0, off = 0
-  for (const g of gs) {
-    const R = r.slice(off, off + g.length).reduce((s, v) => s + v, 0)
-    H += (R * R) / g.length
-    off += g.length
-  }
-  H = (12 / (N * (N + 1))) * H - 3 * (N + 1)
-  const C = 1 - ties / (N ** 3 - N)
-  if (C > 0) H /= C
-  const df = gs.length - 1
-  return { H, df, p: chiSquareP(H, df) }
-}
 
 /** Holm 校正 */
 export function holm(ps) {

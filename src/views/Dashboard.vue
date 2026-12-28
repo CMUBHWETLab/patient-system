@@ -467,6 +467,17 @@
           <FigCaption :text="captions.line" />
         </div>
       </section>
+
+      <!-- ================= 6. 進階學術圖表 ================= -->
+      <section id="sec-adv" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">6</span>進階學術圖表</h2>
+            <p class="section-desc">勾選組別（每人一次量測）的小提琴圖、山脊圖、雷達圖、PCA 雙標圖、散佈圖＋邊際密度、ROC 曲線；每張圖附圖說，PNG 解析度依上方 dpi</p>
+          </div>
+        </div>
+        <AcademicFigures :vars="advVars" :subjects="advSubjects" :groupings="advGroupings" :meaning="meaningOf" :trivial-pair="sameDomain" file-prefix="腕動儀" :dpi="currentDpi() ?? EXPORT_DPI" />
+      </section>
     </template>
 
     <!-- 與受試者名單比對：缺少量測的人 -->
@@ -550,6 +561,7 @@ import MeanLineChart from '@/components/MeanLineChart.vue'
 import ForestPlot from '@/components/report/ForestPlot.vue'
 import BoxSwarm from '@/components/report/BoxSwarm.vue'
 import FigCaption from '@/components/report/FigCaption.vue'
+import AcademicFigures from '@/components/report/AcademicFigures.vue'
 import { DOMAIN, corrStrength, meaningList, meaningOf, pText, rhoText, withStat } from '@/lib/watchMeaning'
 import PairedSlope from '@/components/report/PairedSlope.vue'
 import CorrHeatmap from '@/components/report/CorrHeatmap.vue'
@@ -1026,6 +1038,13 @@ const boxGroups = computed(() => {
 })
 const boxWelch = computed(() => welchRows.value.find((x) => x.metric.key === boxMetric.value)?.r)
 const slopeRow = computed(() => pairedRows.value.find((x) => x.metric.key === slopeMetric.value))
+// ---------- 進階學術圖表 ----------
+const advVars = computed(() => METRICS.filter((m) => shown.value.some((ds) => ds.found.includes(m.key))).map((m) => ({ key: m.key, label: m.label, unit: m.unit, digits: m.digits })))
+const advSubjects = computed(() => shown.value.flatMap((ds) => ds.best.map((r) => ({ id: r.code, ds: ds.name, values: r.values }))))
+const advGroupings = computed(() => [{ id: 'group', label: '組別', groups: shown.value.map((ds) => ({ name: ds.name, color: colorOf(ds) })), groupOf: (s) => s.ds, roc: [groupA.value, groupB.value] }])
+// 同一面向的指標本來就高度相關（例如 ENMO 與 MVPA），散佈圖預設挑不同面向
+const sameDomain = (a, b) => DOMAIN[a] && DOMAIN[a] === DOMAIN[b]
+
 // ---------- 圖說：用白話解釋結果代表什麼（可複製到論文／報告） ----------
 const wearNote = () => (wearMin.value != null ? `（統計已排除配戴率低於 ${wearMin.value}% 的量測）` : '')
 const unitText = (m) => (m.unit === '%' ? '%' : m.unit ? ` ${m.unit}` : '')
@@ -1186,7 +1205,7 @@ async function exportSvg(comp, name) {
 }
 
 // ---------- 區段導覽 ----------
-const SECTIONS = [['sec-overview', '1. 資料概況'], ['sec-group', '2. 組間比較'], ['sec-paired', '3. 前後測'], ['sec-corr', '4. 指標相關'], ['sec-figs', '5. 論文圖表']]
+const SECTIONS = [['sec-overview', '1. 資料概況'], ['sec-group', '2. 組間比較'], ['sec-paired', '3. 前後測'], ['sec-corr', '4. 指標相關'], ['sec-figs', '5. 論文圖表'], ['sec-adv', '6. 進階圖表']]
 const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 const toggleGroup = (name) => {
   selected.value = selected.value.includes(name) ? selected.value.filter((n) => n !== name) : [...selected.value, name]

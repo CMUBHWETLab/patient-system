@@ -259,6 +259,17 @@
           </div>
         </div>
       </section>
+
+      <!-- ================= 6. 進階學術圖表 ================= -->
+      <section id="sa-adv" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">6</span>進階學術圖表</h2>
+            <p class="section-desc">小提琴圖、山脊圖、雷達圖、PCA 雙標圖、散佈圖＋邊際密度、ROC 曲線；可切換 ICOPE／APOE 分組；生物標記偏態明顯，山脊圖、雷達圖、PCA 先取 log10，每張圖附圖說、可下載 PNG（500 dpi）</p>
+          </div>
+        </div>
+        <AcademicFigures :vars="advVars" :subjects="advSubjects" :groupings="advGroupings" :meaning="bmInfo" :trivial-pair="isTrivialPair" log-transform :file-prefix="`受試者指標分析_${tp}`" />
+      </section>
     </template>
   </div>
 </template>
@@ -271,6 +282,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import BoxSwarm from '@/components/report/BoxSwarm.vue'
 import CorrHeatmap from '@/components/report/CorrHeatmap.vue'
 import FigCaption from '@/components/report/FigCaption.vue'
+import AcademicFigures from '@/components/report/AcademicFigures.vue'
 import { api } from '@/api'
 import { saveBlob } from '@/lib/download'
 import { svgToPng } from '@/lib/svgPng'
@@ -281,7 +293,7 @@ import {
 import '@/styles/report.css'
 
 const KEY = 'cohort_data'
-const SECTIONS = [['sa-overview', '1. 樣本概況'], ['sa-desc', '2. 描述統計'], ['sa-icope', '3. ICOPE 比較'], ['sa-apoe', '4. APOE'], ['sa-corr', '5. 相關']]
+const SECTIONS = [['sa-overview', '1. 樣本概況'], ['sa-desc', '2. 描述統計'], ['sa-icope', '3. ICOPE 比較'], ['sa-apoe', '4. APOE'], ['sa-corr', '5. 相關'], ['sa-adv', '6. 進階圖表']]
 const APOE_COLOR = { 'ε2 carrier': '#0891b2', 'ε3/ε3': '#64748b', 'ε4 carrier': '#d97706' }
 const ICOPE_COLOR = { pos: '#dc2626', neg: '#4f46e5' }
 const BAR_W = 470
@@ -429,6 +441,14 @@ const apoeRow = computed(() => apoeCur.value?.rows.find((r) => r.key === apoeMar
 const apoeBoxGroups = computed(() => APOE_GROUPS.map((g) => ({ g, p: pts(byApoe.value[g], apoeMarker.value) }))
   .filter((x) => x.p.length)
   .map((x) => ({ name: `${x.g}（n=${x.p.length}）`, color: APOE_COLOR[x.g], points: x.p })))
+
+// ---------- 進階學術圖表 ----------
+const advVars = computed(() => descRows.value.map((r) => ({ key: r.key, label: r.label, unit: r.unit, digits: r.dg })))
+const advSubjects = computed(() => withBlood.value.map((s) => ({ id: s.id, values: s.bm, nPos: s.nPos, genotype: s.genotype })))
+const advGroupings = [
+  { id: 'icope', label: 'ICOPE', groups: [{ name: '陽性', color: ICOPE_COLOR.pos }, { name: '陰性', color: ICOPE_COLOR.neg }], groupOf: (s) => (s.nPos == null ? null : s.nPos > 0 ? '陽性' : '陰性'), roc: ['陽性', '陰性'] },
+  { id: 'apoe', label: 'APOE', groups: APOE_GROUPS.map((g) => ({ name: g, color: APOE_COLOR[g] })), groupOf: (s) => apoeGroup(s.genotype), roc: ['ε2 carrier', 'ε3/ε3'] }
+]
 
 // ---------- 相關 ----------
 const corr = computed(() => corrMatrix(markers.value, withBlood.value))
