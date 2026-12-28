@@ -17,7 +17,8 @@ const router = createRouter({
         { path: 'patients', name: 'patients', component: () => import('@/views/PatientMeds.vue'), meta: { title: '受試者用藥清單' } },
         { path: 'med-analysis', name: 'med-analysis', component: () => import('@/views/MedAnalysis.vue'), meta: { title: '受試者藥物分析' } },
         { path: 'temp-files', name: 'temp-files', component: () => import('@/views/TempFiles.vue'), meta: { title: '資料暫存區' } },
-        { path: 'subjects', name: 'subjects', component: () => import('@/views/Subjects.vue'), meta: { title: '受試者名單' } }
+        { path: 'subjects', name: 'subjects', component: () => import('@/views/Subjects.vue'), meta: { title: '受試者名單' } },
+        { path: 'subject-analysis', name: 'subject-analysis', component: () => import('@/views/SubjectAnalysis.vue'), meta: { title: '受試者分析' } }
       ]
     },
     { path: '/:pathMatch(.*)*', redirect: '/' }

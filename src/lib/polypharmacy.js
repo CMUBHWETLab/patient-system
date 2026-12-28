@@ -1,6 +1,9 @@
 // 多重用藥分析：藥物分類（沿用「多重用藥統計分析報告」的編碼）與無母數統計
 // 不依賴 Vue，瀏覽器與 Node 都能用
 import DICT from './drugDict.json'
+import { bh, mannWhitney, normalSf, rankAll } from './nonparam.js'
+
+export { bh, mannWhitney }
 
 /** 藥物類別：中文名稱與顏色（與報告的 med-pill 配色一致） */
 export const CLASS_INFO = {
@@ -106,30 +109,6 @@ function gammaQ(a, x) {
 /** 卡方分布右尾機率 */
 export const chiSquareP = (x, df) => gammaQ(df / 2, x / 2)
 
-/** 標準常態右尾 */
-function normalSf(z) {
-  // Abramowitz–Stegun 7.1.26 的高精度版本（erfc）
-  const t = 1 / (1 + 0.5 * Math.abs(z) / Math.SQRT2)
-  const y = t * Math.exp(-((z / Math.SQRT2) ** 2) - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))))
-  return z >= 0 ? y / 2 : 1 - y / 2
-}
-
-/** 等級（同值取平均）＋同值校正項 Σ(t³−t) */
-function rankAll(values) {
-  const idx = values.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0])
-  const r = new Array(values.length)
-  let ties = 0
-  for (let i = 0; i < idx.length;) {
-    let j = i
-    while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++
-    const t = j - i + 1
-    ties += t ** 3 - t
-    for (let k = i; k <= j; k++) r[idx[k][1]] = (i + j) / 2 + 1
-    i = j + 1
-  }
-  return { r, ties }
-}
-
 /** Kruskal–Wallis（含同值校正）：groups = [[數值…], …] → { H, df, p } */
 export function kruskalWallis(groups) {
   const gs = groups.filter((g) => g.length)
@@ -150,20 +129,6 @@ export function kruskalWallis(groups) {
   return { H, df, p: chiSquareP(H, df) }
 }
 
-/** Mann–Whitney U（常態近似、同值與連續性校正）→ 雙尾 p */
-export function mannWhitney(a, b) {
-  if (!a.length || !b.length) return null
-  const { r, ties } = rankAll([...a, ...b])
-  const n1 = a.length, n2 = b.length, N = n1 + n2
-  const R1 = r.slice(0, n1).reduce((s, v) => s + v, 0)
-  const U = R1 - (n1 * (n1 + 1)) / 2
-  const mu = (n1 * n2) / 2
-  const sigma = Math.sqrt(((n1 * n2) / 12) * (N + 1 - ties / (N * (N - 1))))
-  if (!sigma) return { U, p: 1 }
-  const z = (Math.abs(U - mu) - 0.5) / sigma
-  return { U, z, p: Math.min(1, 2 * normalSf(Math.max(0, z))) }
-}
-
 /** Holm 校正 */
 export function holm(ps) {
   const order = ps.map((p, i) => [p, i]).sort((x, y) => x[0] - y[0])
@@ -171,20 +136,6 @@ export function holm(ps) {
   let prev = 0
   order.forEach(([p, i], k) => {
     const adj = Math.min(1, Math.max(prev, p * (ps.length - k)))
-    out[i] = adj
-    prev = adj
-  })
-  return out
-}
-
-/** Benjamini–Hochberg（FDR）校正 */
-export function bh(ps) {
-  const m = ps.length
-  const order = ps.map((p, i) => [p, i]).sort((x, y) => y[0] - x[0])
-  const out = new Array(m)
-  let prev = 1
-  order.forEach(([p, i], k) => {
-    const adj = Math.min(prev, (p * m) / (m - k))
     out[i] = adj
     prev = adj
   })
