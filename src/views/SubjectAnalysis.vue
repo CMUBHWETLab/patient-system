@@ -265,10 +265,110 @@
         <div class="section-header">
           <div>
             <h2 class="section-title"><span class="section-num">6</span>進階學術圖表</h2>
-            <p class="section-desc">小提琴圖、山脊圖、雷達圖、PCA 雙標圖、散佈圖＋邊際密度、ROC 曲線；可切換 ICOPE／APOE 分組；生物標記偏態明顯，山脊圖、雷達圖、PCA 先取 log10，每張圖附圖說、可下載 PNG（500 dpi）</p>
+            <p class="section-desc">小提琴圖、山脊圖、雷達圖、PCA 雙標圖、散佈圖＋邊際密度、ROC 曲線；可切換 ICOPE／APOE 分組；生物標記偏態明顯，山脊圖、雷達圖、PCA 先取 log10（腕動儀指標不取），每張圖附圖說、可下載 PNG（500 dpi）</p>
+          </div>
+          <div v-if="wl.linked.length" class="seg-control">
+            <button v-for="o in ADV_SETS" :key="o.id" class="seg-btn" :class="{ active: advSet === o.id }" @click="advSet = o.id">{{ o.label }}</button>
           </div>
         </div>
-        <AcademicFigures :vars="advVars" :subjects="advSubjects" :groupings="advGroupings" :meaning="bmInfo" :trivial-pair="isTrivialPair" log-transform :file-prefix="`受試者指標分析_${tp}`" />
+        <AcademicFigures :vars="advVars" :subjects="advSubjects" :groupings="advGroupings" :meaning="advMeaning" :trivial-pair="advTrivial" log-transform :file-prefix="`受試者指標分析_${tp}${advSet === 'bm' ? '' : advSet === 'watch' ? '_腕動儀' : '_血液x腕動儀'}`" />
+      </section>
+
+      <!-- ================= 7. 腕動儀 × 抽血／ICOPE／APOE ================= -->
+      <section id="sa-watch" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">7</span>腕動儀 × 抽血／ICOPE／APOE</h2>
+            <p class="section-desc">
+              依受試者編號對應首頁的腕動儀資料（{{ tp }} 對應第 {{ wl.visit }} 次量測{{ wearMin != null ? `，已排除配戴率低於 ${wearMin}% 的量測` : '' }}）；
+              共對上 <strong>{{ wl.linked.length }}</strong> 位{{ Object.keys(wl.sources).length ? `（${Object.entries(wl.sources).map(([k, n]) => `${k} ${n} 位`).join('、')}）` : '' }}
+            </p>
+          </div>
+        </div>
+        <div v-if="watchLoading" v-loading="true" class="card empty" />
+        <div v-else-if="!wl.linked.length" class="callout">
+          系統裡沒有和這批受試者編號對得上的腕動儀資料（第 {{ wl.visit }} 次量測）。請先到「首頁」上傳配戴 Excel，編號需與這裡相同（例如 MOHWB01）。
+        </div>
+        <template v-else>
+          <div v-if="!xc.hasAge" class="callout">
+            目前的腕動儀資料沒有年齡，因此無法計算「扣除年齡」的偏相關。到「首頁」重新上傳一次配戴 Excel（需含「年齡」欄）即可啟用。
+          </div>
+          <div class="grid-xc">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">腕動儀指標 × 血液生物標記（{{ xcMode === 'age' ? '扣除年齡的偏 Spearman ρ' : 'Spearman ρ' }}）</h3>
+                  <p class="card-sub">n = {{ xcN }}（同時有腕動儀與抽血資料）；靛藍＝正相關、玫瑰＝負相關；滑鼠移到格子上可看 p、q、n</p>
+                </div>
+                <div class="head-tools">
+                  <div v-if="xc.hasAge" class="seg-control">
+                    <button class="seg-btn" :class="{ active: xcMode === 'raw' }" @click="xcMode = 'raw'">原始</button>
+                    <button class="seg-btn" :class="{ active: xcMode === 'age' }" @click="xcMode = 'age'">扣除年齡</button>
+                  </div>
+                  <button class="png" @click="exportPng(xHeatRef?.svg, xcMode === 'age' ? '腕動儀x血液_扣除年齡相關熱圖' : '腕動儀x血液_相關熱圖')">PNG</button>
+                </div>
+              </div>
+              <div class="svg-box">
+                <CrossHeatmap ref="xHeatRef" :rows="wl.vars.map((v) => v.label)" :cols="markers.map((m) => m.label)" :cells="xcCells" :legend="xcMode === 'age' ? '偏 Spearman ρ（控制年齡）' : 'Spearman ρ'" />
+              </div>
+              <FigCaption :text="captions.xcorr" />
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">p &lt; .05 的配對</h3>
+                <TableDl :busy="dlBusy" @word="dlTable('xcorr', 'word')" @excel="dlTable('xcorr', 'excel')" />
+              </div>
+              <p class="card-sub">依 p 排序；q 為 {{ xc.pairs.length }} 組配對的 BH-FDR 校正{{ xc.hasAge ? '；右側為扣除年齡後的偏相關' : '' }}。Excel 會列出全部配對。</p>
+              <div class="table-wrap corr-list">
+                <table>
+                  <thead><tr><th>腕動儀 × 血液</th><th class="num">n</th><th class="num">ρ</th><th class="num">p</th><th class="num">q</th><th v-if="xc.hasAge" class="num">扣除年齡 ρ（p）</th></tr></thead>
+                  <tbody>
+                    <tr v-for="p in xcSig" :key="p.w.key + p.m.key">
+                      <td>{{ p.w.label }} × {{ p.m.label }}</td>
+                      <td class="num">{{ p.n }}</td>
+                      <td class="num">{{ rhoText(p.rho) }}</td>
+                      <td class="num">{{ pq(p.p) }}</td>
+                      <td class="num">{{ pq(p.q) }}</td>
+                      <td v-if="xc.hasAge" class="num">{{ p.partial ? `${rhoText(p.partial.rho)}（${pq(p.partial.p)}）` : '—' }}</td>
+                    </tr>
+                    <tr v-if="!xcSig.length"><td :colspan="xc.hasAge ? 6 : 5" class="muted">沒有 p &lt; .05 的配對</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-head">
+            <h3 class="card-title">腕動儀指標的分組比較</h3>
+            <div class="seg-control">
+              <button v-for="c in wCmps" :key="c.id" class="seg-btn" :class="{ active: wSel === c.id }" @click="wSel = c.id">{{ c.title }}</button>
+            </div>
+          </div>
+          <p v-for="s in wSkipped" :key="s" class="muted">{{ s }}</p>
+          <div v-if="wCur" class="grid-cmp">
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">{{ wCur.title }}：{{ wl.vars.length }} 項腕動儀指標</h3>
+                <TableDl :busy="dlBusy" @word="dlTable('wcmp', 'word')" @excel="dlTable('wcmp', 'excel')" />
+              </div>
+              <p class="card-sub">Mann–Whitney U，BH-FDR 校正；r &gt; 0 代表{{ wCur.a }}較高</p>
+              <CompareTable :rows="wCur.rows" :a-name="wCur.a" :b-name="wCur.b" :selected="wMetric" first="腕動儀指標" @pick="(k) => (wMetric = k)" />
+              <FigCaption :text="captions.wCmp" />
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">{{ wRow?.label }}：{{ wCur.title }}</h3>
+                  <p class="card-sub">點選左表任一列可切換指標</p>
+                </div>
+                <button class="png" @click="exportPng(wBoxRef?.svg, `腕動儀_${wCur.file}_${wRow?.label}`)">PNG</button>
+              </div>
+              <BoxSwarm ref="wBoxRef" :groups="wBoxGroups" :label="wRow?.label || ''" :unit="wRow?.unit || ''" :digits="wDigits"
+                :p-text="wRow?.p != null ? pText(wRow.p) : ''" :p-sig="wRow?.p < 0.05" />
+              <FigCaption :text="captions.wBox" />
+            </div>
+          </div>
+        </template>
       </section>
     </template>
   </div>
@@ -281,19 +381,22 @@ import { computed, h, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import BoxSwarm from '@/components/report/BoxSwarm.vue'
 import CorrHeatmap from '@/components/report/CorrHeatmap.vue'
+import CrossHeatmap from '@/components/report/CrossHeatmap.vue'
 import FigCaption from '@/components/report/FigCaption.vue'
 import AcademicFigures from '@/components/report/AcademicFigures.vue'
 import { api } from '@/api'
 import { saveBlob } from '@/lib/download'
 import { svgToPng } from '@/lib/svgPng'
-import { pText, rhoText } from '@/lib/watchMeaning'
+import { DOMAIN, MEANING, meaningOf, pText, rhoText } from '@/lib/watchMeaning'
+import { crossCorr, linkWatch } from '@/lib/cohortWatch'
+import { mannWhitney } from '@/lib/nonparam'
 import {
   APOE_GROUPS, ICOPE_DOMAINS, apoeGroup, bmInfo, compareGroups, corrMatrix, describe, digitsFor, fmtNum, isTrivialPair, readCohortExcel
 } from '@/lib/cohort'
 import '@/styles/report.css'
 
 const KEY = 'cohort_data'
-const SECTIONS = [['sa-overview', '1. 樣本概況'], ['sa-desc', '2. 描述統計'], ['sa-icope', '3. ICOPE 比較'], ['sa-apoe', '4. APOE'], ['sa-corr', '5. 相關'], ['sa-adv', '6. 進階圖表']]
+const SECTIONS = [['sa-overview', '1. 樣本概況'], ['sa-desc', '2. 描述統計'], ['sa-icope', '3. ICOPE 比較'], ['sa-apoe', '4. APOE'], ['sa-corr', '5. 相關'], ['sa-adv', '6. 進階圖表'], ['sa-watch', '7. 腕動儀']]
 const APOE_COLOR = { 'ε2 carrier': '#0891b2', 'ε3/ε3': '#64748b', 'ε4 carrier': '#d97706' }
 const ICOPE_COLOR = { pos: '#dc2626', neg: '#4f46e5' }
 const BAR_W = 470
@@ -308,6 +411,8 @@ const domSvg = ref()
 const icopeBoxRef = ref()
 const apoeBoxRef = ref()
 const heatRef = ref()
+const xHeatRef = ref()
+const wBoxRef = ref()
 
 const qText = (q) => pText(q).replace(/^p/, 'q')
 
@@ -324,7 +429,26 @@ async function load() {
     loading.value = false
   }
 }
-onMounted(load)
+onMounted(() => { load(); loadWatch() })
+
+// 首頁的腕動儀資料（依編號對應；配戴率門檻與首頁相同）
+const watchSets = ref([])
+const watchLoading = ref(true)
+async function loadWatch() {
+  watchLoading.value = true
+  try {
+    watchSets.value = await api.listWatchDatasets()
+  } catch {
+    watchSets.value = []
+  } finally {
+    watchLoading.value = false
+  }
+}
+const wearMin = (() => {
+  const t = String(localStorage.getItem('watch-wear-min') ?? '').trim()
+  const n = Number(t)
+  return t && Number.isFinite(n) && n > 0 && n <= 100 ? n : null
+})()
 
 async function onPick(f) {
   parsing.value = true
@@ -443,12 +567,78 @@ const apoeBoxGroups = computed(() => APOE_GROUPS.map((g) => ({ g, p: pts(byApoe.
   .map((x) => ({ name: `${x.g}（n=${x.p.length}）`, color: APOE_COLOR[x.g], points: x.p })))
 
 // ---------- 進階學術圖表 ----------
-const advVars = computed(() => descRows.value.map((r) => ({ key: r.key, label: r.label, unit: r.unit, digits: r.dg })))
-const advSubjects = computed(() => withBlood.value.map((s) => ({ id: s.id, values: s.bm, nPos: s.nPos, genotype: s.genotype })))
+// 指標組：血液／腕動儀／兩者（有對上腕動儀資料才顯示切換）
+const ADV_SETS = [{ id: 'bm', label: '血液生物標記' }, { id: 'watch', label: '腕動儀' }, { id: 'both', label: '血液＋腕動儀' }]
+const advSet = ref('bm')
+const bmVars = computed(() => descRows.value.map((r) => ({ key: r.key, label: r.label, unit: r.unit, digits: r.dg })))
+const wVars = computed(() => wl.value.vars.map((v) => ({ ...v, log: false })))
+const advVars = computed(() => (advSet.value === 'watch' && wVars.value.length ? wVars.value : advSet.value === 'both' && wVars.value.length ? [...bmVars.value, ...wVars.value] : bmVars.value))
+const advSubjects = computed(() => {
+  if (advSet.value === 'bm' || !wl.value.linked.length) return withBlood.value.map((s) => ({ id: s.id, values: s.bm, nPos: s.nPos, genotype: s.genotype }))
+  return wl.value.linked
+    .filter((s) => advSet.value === 'watch' || Object.keys(s.bm || {}).length)
+    .map((s) => ({ id: s.id, values: advSet.value === 'watch' ? s.watch : { ...s.bm, ...s.watch }, nPos: s.nPos, genotype: s.genotype }))
+})
+const isWatchKey = (k) => !!MEANING[k]
+const advMeaning = (k) => bmInfo(k) || (isWatchKey(k) ? meaningOf(k) : null)
+// 散佈圖預設挑最強的相關時跳過的配對：血液＋腕動儀時只挑「跨來源」的配對
+const advTrivial = (a, b) => {
+  if (advSet.value === 'both') return isWatchKey(a) === isWatchKey(b)
+  if (advSet.value === 'watch') return !!DOMAIN[a] && DOMAIN[a] === DOMAIN[b]
+  return isTrivialPair(a, b)
+}
 const advGroupings = [
   { id: 'icope', label: 'ICOPE', groups: [{ name: '陽性', color: ICOPE_COLOR.pos }, { name: '陰性', color: ICOPE_COLOR.neg }], groupOf: (s) => (s.nPos == null ? null : s.nPos > 0 ? '陽性' : '陰性'), roc: ['陽性', '陰性'] },
   { id: 'apoe', label: 'APOE', groups: APOE_GROUPS.map((g) => ({ name: g, color: APOE_COLOR[g] })), groupOf: (s) => apoeGroup(s.genotype), roc: ['ε2 carrier', 'ε3/ε3'] }
 ]
+
+// ---------- 腕動儀 × 抽血／ICOPE／APOE ----------
+const wl = computed(() => linkWatch(watchSets.value, list.value, tp.value, wearMin))
+const xc = computed(() => crossCorr(wl.value.vars, markers.value, wl.value.linked))
+const xcMode = ref('raw')
+watch(() => xc.value.hasAge, (v) => { if (!v) xcMode.value = 'raw' })
+const xcCells = computed(() => xc.value.cells.map((row) => row.map((c) => {
+  if (!c) return null
+  if (xcMode.value !== 'age') return c
+  return c.partial ? { ...c.partial, q: c.qPartial } : null
+})))
+const xcN = computed(() => wl.value.linked.filter((s) => Object.keys(s.bm || {}).length).length)
+const xcSig = computed(() => xc.value.pairs.filter((p) => p.p < 0.05).sort((a, b) => a.p - b.p))
+
+// 分組比較：把腕動儀數值放進 bm，沿用 compareGroups
+const wSubs = computed(() => wl.value.linked.map((s) => ({ ...s, bm: s.watch })))
+const wCmps = computed(() => {
+  const S = wSubs.value
+  const out = []
+  const pos = S.filter((s) => s.nPos != null && s.nPos > 0), neg = S.filter((s) => s.nPos === 0)
+  if (pos.length >= 3 && neg.length >= 3) {
+    out.push({ id: 'icope', title: 'ICOPE 陽性 vs 陰性', file: 'ICOPE陽性vs陰性', a: '陽性', b: '陰性', who: '內在能力有下降', groups: [['陽性', ICOPE_COLOR.pos, pos], ['陰性', ICOPE_COLOR.neg, neg]], rows: compareGroups(wl.value.vars, pos, neg), na: pos.length, nb: neg.length })
+  }
+  const by = Object.fromEntries(APOE_GROUPS.map((g) => [g, S.filter((s) => apoeGroup(s.genotype) === g)]))
+  for (const g of ['ε2 carrier', 'ε4 carrier']) {
+    if (by[g].length >= 3 && by['ε3/ε3'].length >= 3) {
+      out.push({ id: g, title: `APOE ${g} vs ε3/ε3`, file: `APOE_${g.replace(' carrier', '')}vsε3ε3`, a: g, b: 'ε3/ε3', who: `帶有 APOE ${g.replace(' carrier', '')} 基因`,
+        groups: APOE_GROUPS.filter((x) => by[x].length).map((x) => [x, APOE_COLOR[x], by[x]]), rows: compareGroups(wl.value.vars, by[g], by['ε3/ε3']), na: by[g].length, nb: by['ε3/ε3'].length })
+    }
+  }
+  return out
+})
+const wSkipped = computed(() => {
+  const S = wSubs.value
+  return ['ε2 carrier', 'ε4 carrier'].map((g) => [g, S.filter((s) => apoeGroup(s.genotype) === g).length]).filter(([, n]) => n < 3)
+    .map(([g, n]) => `APOE ${g} 有腕動儀資料的只有 ${n} 人（少於 3 人），不做統計檢定。`)
+})
+const wSel = ref('')
+watch(wCmps, (l) => { if (!l.some((c) => c.id === wSel.value)) wSel.value = l[0]?.id || '' }, { immediate: true })
+const wCur = computed(() => wCmps.value.find((c) => c.id === wSel.value))
+const wMetric = ref('')
+watch(wCur, (c, old) => { if (c && (c.id !== old?.id || !c.rows.some((r) => r.key === wMetric.value))) wMetric.value = minPKey(c.rows) }, { immediate: true })
+const wRow = computed(() => wCur.value?.rows.find((r) => r.key === wMetric.value))
+const wDigits = computed(() => wl.value.vars.find((v) => v.key === wMetric.value)?.digits ?? 2)
+const wBoxGroups = computed(() => (wCur.value?.groups || []).map(([name, color, subs]) => {
+  const p = subs.filter((s) => s.watch[wMetric.value] != null).map((s) => ({ id: s.id, v: s.watch[wMetric.value] }))
+  return { name: `${name}（n=${p.length}）`, color, points: p }
+}).filter((g) => g.points.length))
 
 // ---------- 相關 ----------
 const corr = computed(() => corrMatrix(markers.value, withBlood.value))
@@ -471,24 +661,27 @@ const loOf = (key) => bmInfo(key)?.lo
 const comp = (s) => s?.replace(/越/g, '較')
 const medText = (r, side) => fmtNum(r[side].median, digitsFor(r[side].median))
 
-function cmpCaption(rows, aName, bName, who) {
+// w = true：腕動儀指標（意義來自 watchMeaning）；否則為血液生物標記
+const meanOf = (key, up, w) => (w ? meaningOf(key)[up ? 'hi' : 'lo'] : comp(up ? hiOf(key) : loOf(key)))
+function cmpCaption(rows, aName, bName, who, w = false) {
   const tested = rows.filter((r) => r.p != null)
   if (!tested.length) return ''
   const sig = tested.filter((r) => r.p < 0.05).sort((x, y) => x.p - y.p)
   const na = Math.max(...tested.map((r) => r.a.n)), nb = Math.max(...tested.map((r) => r.b.n))
   if (!sig.length) {
-    return `${aName}（n = ${na}）與 ${bName}（n = ${nb}）的 ${tested.length} 項血液生物標記皆無顯著差異（Mann–Whitney U，p ≥ .05），表示在此樣本中，${who}與這些生物標記沒有明顯關聯。`
+    return `${aName}（n = ${na}）與 ${bName}（n = ${nb}）的 ${tested.length} 項${w ? '腕動儀指標' : '血液生物標記'}皆無顯著差異（Mann–Whitney U，p ≥ .05），表示在此樣本中，${who}與這些${w ? '腕動儀指標' : '生物標記'}沒有明顯關聯。` + (w ? smallNote(na, nb) : '')
   }
   const parts = sig.map((r) => `${r.label} ${r.r > 0 ? '較高' : '較低'}（中位數 ${medText(r, 'a')} vs ${medText(r, 'b')}；r = ${rhoText(r.r)}，${pText(r.p)}）`)
-  const means = sig.map((r) => comp(r.r > 0 ? hiOf(r.key) : loOf(r.key))).filter(Boolean)
+  const means = sig.map((r) => meanOf(r.key, r.r > 0, w)).filter(Boolean)
   const anyQ = sig.some((r) => r.q < 0.05)
   const qNote = anyQ
     ? `其中 ${sig.filter((r) => r.q < 0.05).map((r) => r.label).join('、')} 經 FDR 校正後仍顯著。`
     : `但經 FDR 校正後皆未達顯著（${sig.map((r) => `${r.label} ${qText(r.q)}`).join('、')}），屬探索性發現，需以更大樣本驗證。`
-  return `與 ${bName}（n = ${nb}）相比，${aName}（n = ${na}）的 ${parts.join('、')}${means.length ? `，代表${who}的人，${means.join('、')}` : ''}；${qNote}`
+  return `與 ${bName}（n = ${nb}）相比，${aName}（n = ${na}）的 ${parts.join('、')}${means.length ? `，代表${who}的人，${means.join('、')}` : ''}；${qNote}` + (w ? smallNote(na, nb) : '')
 }
 
-function boxCaption(r, aName, bName) {
+const smallNote = (na, nb) => (Math.min(na, nb) < 10 ? `另外，其中一組只有 ${Math.min(na, nb)} 人，組間差異容易受個別受試者影響，請謹慎解讀。` : '')
+function boxCaption(r, aName, bName, w = false) {
   if (!r) return ''
   const dg = digitsFor(r.b.median)
   const iqr = (d) => `${fmtNum(d.q1, dg)}–${fmtNum(d.q3, dg)}`
@@ -497,8 +690,53 @@ function boxCaption(r, aName, bName) {
   if (r.p == null) return `${base}。`
   const st = `Mann–Whitney U = ${fmtNum(r.U, 1)}，${pText(r.p)}，${qText(r.q)}，r = ${rhoText(r.r)}`
   if (r.p >= 0.05) return `${base}，兩組無顯著差異（${st}）。`
-  const mean = comp(r.r > 0 ? hiOf(r.key) : loOf(r.key))
+  const mean = meanOf(r.key, r.r > 0, w)
   return `${base}，${aName} 顯著${r.r > 0 ? '較高' : '較低'}（${st}）${mean ? `，即 ${aName} ${mean}` : ''}${r.q >= 0.05 ? '；FDR 校正後未達顯著，宜視為探索性結果' : ''}。`
+}
+
+// 腕動儀 × 血液：挑代表性的配對（同一生物標記最多 2 組、且腕動儀面向不同），寫成「越…越…，也就是…」
+function xcorrCaption() {
+  const X = xc.value
+  const W = wl.value.vars.length, M = markers.value.length
+  const sig = xcSig.value
+  const fdr = X.pairs.filter((p) => p.q < 0.05)
+  let t = `${xcN.value} 位同時有腕動儀與抽血資料的受試者，${W} 項腕動儀指標 × ${M} 項血液生物標記共 ${X.pairs.length} 組相關中，`
+  if (!sig.length) return t + '沒有任何一組 p < .05，表示在此樣本中腕動儀指標與血液生物標記沒有明顯關聯。'
+  const picks = []
+  const used = {}
+  for (const p of sig) {
+    const u = (used[p.m.key] ||= new Set())
+    const dom = DOMAIN[p.w.key] || p.w.key
+    if (u.size >= 2 || u.has(dom)) continue
+    u.add(dom)
+    picks.push(p)
+    if (picks.length >= 3) break
+  }
+  const sent = picks.map((p) => {
+    const up = p.rho > 0
+    const part = p.partial ? `；扣除年齡後 ρ = ${rhoText(p.partial.rho)}，${pText(p.partial.p)}` : ''
+    const mean = meanOf(p.m.key, up, false)
+    return `${p.w.label} 越高的人，${p.m.label} 往往越${up ? '高' : '低'}（ρ = ${rhoText(p.rho)}，${pText(p.p)}${part}）` +
+      (mean ? `，也就是${meaningOf(p.w.key).hi}的人，${mean}` : '')
+  })
+  t += `${sig.length} 組 p < .05` + (fdr.length ? `，其中 ${fdr.length} 組經 FDR 校正後仍顯著（q < .05）` : '，但經 FDR 校正後皆未達顯著') + `。較明顯的是：${sent.join('；')}。`
+  if (X.hasAge) {
+    const ageBm = [...new Set(picks.map((p) => p.m.key))].map((k) => [k, X.ageCorr[k]]).filter(([, r]) => r && r.p < 0.05)
+    const keep = sig.filter((p) => p.partial && p.partial.p < 0.05).length
+    t += (ageBm.length ? `${ageBm.map(([k, r]) => `${labelOf(k)} 本身會隨年齡${r.rho > 0 ? '上升' : '下降'}（ρ = ${rhoText(r.rho)}）`).join('、')}，因此另算扣除年齡的偏相關；` : '扣除年齡的偏相關可排除年齡的干擾；') +
+      `扣除年齡後，這 ${sig.length} 組中仍有 ${keep} 組 p < .05。`
+  }
+  if (!fdr.length) t += '由於比較組數多、樣本小，這些結果屬探索性發現，需以更大樣本驗證；'
+  return t + '相關性不代表因果關係。'
+}
+// 分組比較時兩組的年齡是否相近（年齡會影響活動量與睡眠）
+function ageNote(cur) {
+  if (!xc.value.hasAge) return ''
+  const [a, b] = [cur.a, cur.b].map((g) => cur.groups.find(([n]) => n === g)?.[2].map((s) => s.age).filter((v) => v != null) || [])
+  if (a.length < 3 || b.length < 3) return ''
+  const t = mannWhitney(a, b)
+  const md = (v) => describe(v).median
+  return `兩組年齡中位數 ${fmtNum(md(a), 0)} vs ${fmtNum(md(b), 0)} 歲（${pText(t.p)}）${t.p >= 0.05 ? '，年齡相近，差異不是年齡造成的。' : '，年齡有差異，結果可能部分受年齡影響。'}`
 }
 
 const captions = computed(() => {
@@ -539,6 +777,13 @@ const captions = computed(() => {
     c.corr = `${markers.value.length} 項血液生物標記之間共 ${pairs.length} 組配對（n = ${withBlood.value.length}），${sig.length} 組在 FDR 校正後仍顯著（q < .05）` +
       (sent.length ? `。最強的幾組相關為：${sent.join('；')}。相關性不代表因果關係，需縱貫資料進一步確認。` : '，生物標記之間沒有明確的相關。')
   }
+  if (wl.value.linked.length && xc.value.pairs.length) c.xcorr = xcorrCaption()
+  const cur = wCur.value
+  if (cur) {
+    const ic = cur.id === 'icope'
+    c.wCmp = cmpCaption(cur.rows, ic ? 'ICOPE 陽性者' : `APOE ${cur.a}`, ic ? 'ICOPE 陰性者' : 'ε3/ε3 者', cur.who, true) + ageNote(cur)
+    c.wBox = boxCaption(wRow.value, ic ? 'ICOPE 陽性者' : cur.a, ic ? '陰性者' : 'ε3/ε3', true)
+  }
   return c
 })
 
@@ -556,9 +801,9 @@ async function exportPng(svgEl, name) {
 const r4 = (v) => (v == null || !Number.isFinite(v) ? '' : Math.round(v * 1e4) / 1e4)
 const r3p = (v) => (v == null ? '' : v < 0.001 ? '<.001' : Number(v.toFixed(3)))
 
-function cmpSheet(rows, aName, bName) {
+function cmpSheet(rows, aName, bName, first = '生物標記') {
   return [
-    ['生物標記', '單位', `${aName} n`, `${aName} 中位數`, `${aName} Q1`, `${aName} Q3`, `${bName} n`, `${bName} 中位數`, `${bName} Q1`, `${bName} Q3`, 'Mann–Whitney U', 'p', 'q（BH-FDR）', 'rank-biserial r'],
+    [first, '單位', `${aName} n`, `${aName} 中位數`, `${aName} Q1`, `${aName} Q3`, `${bName} n`, `${bName} 中位數`, `${bName} Q1`, `${bName} Q3`, 'Mann–Whitney U', 'p', 'q（BH-FDR）', 'rank-biserial r'],
     ...rows.map((r) => [r.label, r.unit, r.a.n, r4(r.a.median), r4(r.a.q1), r4(r.a.q3), r.b.n, r4(r.b.median), r4(r.b.q1), r4(r.b.q3), r4(r.U), r3p(r.p), r3p(r.q), r4(r.r)])
   ]
 }
@@ -591,18 +836,29 @@ async function downloadExcel() {
     add('Spearman相關', [['指標 A', '指標 B', 'n', 'Spearman ρ', 'p', 'q（BH-FDR）'],
       ...[...corr.value.pairs].sort((a, b) => a.p - b.p).map((p) => [p.a.label, p.b.label, p.n, r4(p.rho), r3p(p.p), r3p(p.q)])], [12, 12, 6, 12, 10, 12])
     add('相關矩陣ρ', [['', ...corr.value.labels], ...corr.value.labels.map((l, i) => [l, ...corr.value.labels.map((_, j) => (i === j ? 1 : r4(corr.value.cells[i][j]?.rho)))])])
+    const hasW = wl.value.linked.length > 0
+    if (hasW) {
+      add('腕動儀x血液相關', xcSheet(), [14, 12, 6, 12, 10, 12, 12, 14, 12, 16])
+      for (const c of wCmps.value) add(`腕動儀_${c.file}`.slice(0, 31), cmpSheet(c.rows, c.a, c.b, '腕動儀指標'))
+    }
     const cap = captions.value
     add('圖說', [['圖表', '圖說'],
       ['ICOPE 各領域陽性率', cap.icope || ''], ['APOE 基因型分布', cap.apoe || ''],
       ['ICOPE 陽性 vs 陰性（全部指標）', cap.icopeCmp || ''], [`ICOPE：${labelOf(icopeMarker.value)}`, cap.icopeBox || ''],
       ...(apoeCur.value ? [[`APOE ${apoeCur.value.grp} vs ε3/ε3（全部指標）`, cap.apoeCmp || ''], [`APOE：${labelOf(apoeMarker.value)}`, cap.apoeBox || '']] : []),
       ['生物標記相關矩陣', cap.corr || ''],
+      ...(hasW && cap.xcorr ? [['腕動儀 × 血液生物標記相關', cap.xcorr]] : []),
+      ...(hasW && wCur.value ? [[`腕動儀：${wCur.value.title}（全部指標）`, cap.wCmp || ''], [`腕動儀：${wCur.value.title}｜${wRow.value?.label || ''}`, cap.wBox || '']] : []),
       ...(ratioCheck.value ? [['資料提醒', `Excel 中的 Aβ42/40 比值與 Aβ42 ÷ Aβ40 不一致（${ratioCheck.value.bad}/${ratioCheck.value.n} 位相差 > 5%）${ratioCheck.value.rounded ? '，且 Excel 比值只保留到小數第 3 位' : ''}，分析沿用 Excel 原本的比值。`]] : [])
     ], [34, 120])
+    const wv = hasW ? wl.value.vars : []
+    const wBy = new Map(wl.value.linked.map((s) => [s.id, s]))
     add('整理後資料', [
-      ['編號', ...ICOPE_DOMAINS.map(([en, zh]) => `ICOPE ${zh}`), 'ICOPE 陽性領域數', 'ICOPE 分組', 'APOE 基因型', 'APOE 分組', ...markers.value.map((m) => (m.unit ? `${m.label}（${m.unit}）` : m.label))],
+      ['編號', ...ICOPE_DOMAINS.map(([en, zh]) => `ICOPE ${zh}`), 'ICOPE 陽性領域數', 'ICOPE 分組', 'APOE 基因型', 'APOE 分組', ...markers.value.map((m) => (m.unit ? `${m.label}（${m.unit}）` : m.label)),
+        ...(hasW ? ['年齡（腕動儀資料）', ...wv.map((v) => `腕動儀 ${v.label}${v.unit ? `（${v.unit}）` : ''}`)] : [])],
       ...list.value.map((s) => [s.id, ...ICOPE_DOMAINS.map(([en]) => s.icope?.[en] ?? ''), s.nPos ?? '', s.nPos == null ? '' : s.nPos > 0 ? '陽性' : '陰性',
-        s.genotype || '', apoeGroup(s.genotype) || '', ...markers.value.map((m) => s.bm[m.key] ?? '')])
+        s.genotype || '', apoeGroup(s.genotype) || '', ...markers.value.map((m) => s.bm[m.key] ?? ''),
+        ...(hasW ? [wBy.get(s.id)?.age ?? '', ...wv.map((v) => wBy.get(s.id)?.watch[v.key] ?? '')] : [])])
     ])
     const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
     const d = new Date()
@@ -673,7 +929,35 @@ function tableSpec(kind) {
       aoa: [['指標 A', '指標 B', 'n', 'Spearman ρ', 'p', 'q（BH-FDR）'], ...sigPairs.value.map((p) => [p.a.label, p.b.label, p.n, r4(p.rho), r3p(p.p), r3p(p.q)])]
     }
   }
+  if (kind === 'xcorr') {
+    const age = xc.value.hasAge
+    return {
+      title: '腕動儀指標 × 血液生物標記：p < .05 的相關', file: '腕動儀x血液相關', caption: cap.xcorr, landscape: age,
+      note: `Spearman 等級相關；${xc.value.pairs.length} 組配對以 Benjamini–Hochberg FDR 校正${age ? '；偏相關為控制年齡後的偏 Spearman ρ' : ''}；n = 同時有腕動儀與抽血資料的人數`,
+      headers: ['腕動儀指標', '生物標記', 'n', 'ρ', 'p', 'q', ...(age ? ['扣除年齡 ρ', '扣除年齡 p'] : [])], numFrom: 2,
+      rows: xcSig.value.map((p) => [p.w.label, p.m.label, String(p.n), rhoText(p.rho), pq(p.p), pq(p.q), ...(age ? [p.partial ? rhoText(p.partial.rho) : '—', p.partial ? pq(p.partial.p) : '—'] : [])]),
+      aoa: xcSheet()
+    }
+  }
+  if (kind === 'wcmp' && wCur.value) {
+    const c = wCur.value
+    return {
+      title: `${c.title}：腕動儀指標比較`, file: `腕動儀_${c.file}`, caption: cap.wCmp, landscape: true,
+      note: `Mann–Whitney U 檢定；q 為 Benjamini–Hochberg FDR 校正；r 為 rank-biserial 效果量（r > 0 代表 ${c.a} 較高）`,
+      headers: cmpHeaders(c.a, c.b).map((x, i) => (i === 0 ? '腕動儀指標' : x)), rows: cmpWordRows(c.rows), aoa: cmpSheet(c.rows, c.a, c.b, '腕動儀指標')
+    }
+  }
   return null
+}
+
+// 腕動儀 × 血液：全部配對（Excel）
+function xcSheet() {
+  const age = xc.value.hasAge
+  return [
+    ['腕動儀指標', '生物標記', 'n', 'Spearman ρ', 'p', 'q（BH-FDR）', ...(age ? ['扣除年齡 n', '扣除年齡偏 ρ', '扣除年齡 p', '扣除年齡 q（BH-FDR）'] : [])],
+    ...[...xc.value.pairs].sort((a, b) => a.p - b.p).map((p) => [p.w.label, p.m.label, p.n, r4(p.rho), r3p(p.p), r3p(p.q),
+      ...(age ? (p.partial ? [p.partial.n, r4(p.partial.rho), r3p(p.partial.p), r3p(p.qPartial)] : ['', '', '', '']) : [])])
+  ]
 }
 
 async function dlTable(kind, fmt) {
@@ -718,7 +1002,7 @@ const CompareTable = (props, { emit }) => {
   const sel = props.selected
   const th = (t, cls) => h('th', { class: cls }, t)
   return h('div', { class: 'table-wrap' }, h('table', { class: 'cmp-table' }, [
-    h('thead', h('tr', [th('生物標記'), th(`${props.aName} 中位數 [IQR]`, 'num'), th(`${props.bName} 中位數 [IQR]`, 'num'), th('r', 'num'), th('p', 'num'), th('q', 'num')])),
+    h('thead', h('tr', [th(props.first || '生物標記'), th(`${props.aName} 中位數 [IQR]`, 'num'), th(`${props.bName} 中位數 [IQR]`, 'num'), th('r', 'num'), th('p', 'num'), th('q', 'num')])),
     h('tbody', props.rows.map((r) => {
       const dg = digitsFor(r.b.median ?? r.a.median)
       const cell = (d) => (d.n ? `${fmtNum(d.median, dg)} [${fmtNum(d.q1, dg)}–${fmtNum(d.q3, dg)}]` : '—')
@@ -732,7 +1016,7 @@ const CompareTable = (props, { emit }) => {
     }))
   ]))
 }
-CompareTable.props = ['rows', 'aName', 'bName', 'selected']
+CompareTable.props = ['rows', 'aName', 'bName', 'selected', 'first']
 CompareTable.emits = ['pick']
 </script>
 
@@ -752,4 +1036,9 @@ CompareTable.emits = ['pick']
 .rpt :deep(.cmp-table tr.sig td) { color: #166534; font-weight: 600; }
 .rpt :deep(.cmp-table tr.picked td) { background: #eef2ff; }
 .rpt :deep(.hero-actions .el-upload) { display: inline-flex; }
+.rpt .grid-xc { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1200px) { .rpt .grid-xc { grid-template-columns: 1fr; } }
+.rpt .grid-xc .corr-list td, .rpt .grid-xc .corr-list th { white-space: nowrap; }
+.rpt .head-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rpt .sub-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin: 22px 0 10px; }
 </style>

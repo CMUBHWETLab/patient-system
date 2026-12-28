@@ -34,6 +34,12 @@ export function toNumber(v) {
   return m ? Number(m[0]) : null
 }
 
+/** 年齡：18–120 的數字，其餘回傳 null */
+export function toAge(v) {
+  const n = toNumber(v)
+  return n == null || n < 18 || n > 120 ? null : n
+}
+
 const pad2 = (n) => String(n).padStart(2, '0')
 
 /** 量測時間 → 開始日期 'YYYY-MM-DD'。接受 "2026/04/24 ~ 2026/05/20"、Excel 日期、Date */
@@ -78,7 +84,7 @@ export function toWear(v) {
 
 /**
  * 解析 Excel：每個工作表是一個資料集（例如 LLD、MOHWB）。
- * 只保留統計需要的欄位（編號、量測日期、指標值、配戴率），不保存姓名。
+ * 只保留統計需要的欄位（編號、量測日期、年齡、指標值、配戴率），不保存姓名。
  * 回傳 { datasets: [{ name, rows, found: [metric keys], hasWear, missing: [...] }], skipped: [工作表名稱] }
  */
 export function parseWatchWorkbook(XLSX, data) {
@@ -105,6 +111,7 @@ export function parseWatchWorkbook(XLSX, data) {
     const dateCol = colOf(['量測時間', '量測日期', 'calendar_date', 'date', 'start_time'])
     const noteCol = colOf(['備註', 'note'])
     const wearCol = colOf(WEAR_ALIASES)
+    const ageCol = colOf(['年齡', 'age'])
     const metricCols = METRICS.map((m) => ({ key: m.key, col: colOf(m.aliases) })).filter((m) => m.col >= 0)
     if (!metricCols.length) { skipped.push(sheet); continue }
 
@@ -127,6 +134,7 @@ export function parseWatchWorkbook(XLSX, data) {
         days: dateCol >= 0 ? parseDays(r[dateCol]) : null,
         note: noteCol >= 0 ? String(r[noteCol] ?? '').trim() : '',
         wear,
+        age: ageCol >= 0 ? toAge(r[ageCol]) : null,
         values
       })
     }

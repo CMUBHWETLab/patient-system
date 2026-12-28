@@ -38,3 +38,21 @@ export function spearman(x, y) {
   const t = Math.abs(rho) >= 1 ? Infinity : rho * Math.sqrt((n - 2) / (1 - rho * rho))
   return { rho, n, p: Number.isFinite(t) ? pTwoSided(t, n - 2) : 0 }
 }
+
+/**
+ * 偏 Spearman 相關：控制 z（例如年齡）後 x 與 y 的等級相關。
+ * 只用三個變數都有值的人；t 檢定自由度 n − 3。回傳 { rho, p, n }；少於 6 人回傳 null
+ */
+export function partialSpearman(x, y, z) {
+  const ok = (v) => v != null && Number.isFinite(v)
+  const rows = x.map((v, i) => [v, y[i], z[i]]).filter((r) => r.every(ok))
+  const n = rows.length
+  if (n < 6) return null
+  const [rx, ry, rz] = [0, 1, 2].map((k) => ranks(rows.map((r) => r[k])))
+  const xy = pearson(rx, ry), xz = pearson(rx, rz), yz = pearson(ry, rz)
+  if (xy == null || xz == null || yz == null || Math.abs(xz) >= 1 || Math.abs(yz) >= 1) return null
+  const rho = Math.max(-1, Math.min(1, (xy - xz * yz) / Math.sqrt((1 - xz * xz) * (1 - yz * yz))))
+  const df = n - 3
+  const t = Math.abs(rho) >= 1 ? Infinity : rho * Math.sqrt(df / (1 - rho * rho))
+  return { rho, n, p: Number.isFinite(t) ? pTwoSided(t, df) : 0 }
+}

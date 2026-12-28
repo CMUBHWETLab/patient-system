@@ -37,7 +37,7 @@
           <el-option v-for="v in vars" :key="v.key" :label="v.label" :value="v.key" />
         </el-select>
       </template>
-      <span v-else class="muted">{{ tab === 'pca' ? `只用所有指標都有值的人；指標先${logKeys.size ? '取 log10 再' : ''}標準化` : tabs.find((t) => t.id === tab)?.hint }}</span>
+      <span v-else class="muted">{{ tab === 'pca' ? `只用所有指標都有值的人；指標先${!logKeys.size ? '' : logKeys.size === vars.length ? '取 log10 再' : `（${logKeys.size} 項取 log10）`}標準化` : tabs.find((t) => t.id === tab)?.hint }}</span>
     </div>
 
     <div class="af-fig">
@@ -78,7 +78,7 @@ import { svgToPng } from '@/lib/svgPng'
 import { corrStrength, pText, rhoText } from '@/lib/watchMeaning'
 
 const props = defineProps({
-  /** 指標：[{ key, label, unit, digits }] */
+  /** 指標：[{ key, label, unit, digits, log }]（log: false＝不取 log10） */
   vars: { type: Array, required: true },
   /** 受試者：[{ id, values: { key: 數值 }, ...其他分組用欄位 }] */
   subjects: { type: Array, required: true },
@@ -144,7 +144,9 @@ const violinTest = computed(() => groupTest(grp.value.groups.map((g) => valsOf(g
 
 // ---------- z 分數（全部受試者合併標準化） ----------
 // 取 log10 的指標（logTransform 開啟、且全部為正數）
-const logKeys = computed(() => new Set(props.logTransform ? props.vars.filter((v) => grouped.value.every((s) => s.values[v.key] == null || s.values[v.key] > 0)).map((v) => v.key) : []))
+const logKeys = computed(() => new Set(props.logTransform ? props.vars.filter((v) => v.log !== false && grouped.value.every((s) => s.values[v.key] == null || s.values[v.key] > 0)).map((v) => v.key) : []))
+// 說明文字：全部取 log10 →「取 log10 後」；只有部分 →「其中 N 項取 log10 後」
+const logWord = computed(() => (!logKeys.value.size ? '' : logKeys.value.size === props.vars.length ? '取 log10 後' : `（其中 ${logKeys.value.size} 項取 log10）`))
 const tv = (k, v) => (logKeys.value.has(k) ? Math.log10(v) : v)
 // 穩健 z 分數：以全部受試者的中位數與 IQR／1.349 標準化（偏態資料用平均與 SD 會讓所有組的中位數都偏負）
 const zp = computed(() => Object.fromEntries(props.vars.map((v) => {
@@ -156,7 +158,7 @@ const zp = computed(() => Object.fromEntries(props.vars.map((v) => {
   return [v.key, { m: quantile(x, 0.5), s: iqr / 1.349 || sd || 1 }]
 })))
 const zOf = (k, v) => (tv(k, v) - zp.value[k].m) / zp.value[k].s
-const zTitle = computed(() => `穩健 z 分數（${logKeys.value.size ? '取 log10 後，' : ''}以全部受試者的中位數與 IQR 標準化；0 = 整體中位數）`)
+const zTitle = computed(() => `穩健 z 分數（${logWord.value ? logWord.value.replace(/^（|）$/g, '') + '，' : ''}以全部受試者的中位數與 IQR 標準化；0 = 整體中位數）`)
 const extremeN = computed(() => ridgeGroups.value.reduce((s, g) => s + Object.values(g.z).flat().filter((z) => Math.abs(z) > 3.5).length, 0))
 const ridgeGroups = computed(() => grp.value.groups.map((g) => ({ ...g, z: Object.fromEntries(props.vars.map((v) => [v.key, valsOf(g.name, v.key).map((x) => zOf(v.key, x))])) })))
 const medZ = computed(() => Object.fromEntries(grp.value.groups.map((g) => [g.name, Object.fromEntries(props.vars.map((v) => {
@@ -186,24 +188,31 @@ function strongestPair() {
   }
   return best
 }
+let varSig = ''
 watch([() => props.vars, () => props.subjects], () => {
-  if (!varOf(sx.value) || !varOf(sy.value)) {
+  const sig = props.vars.map((v) => v.key).join('|')
+  const changed = sig !== varSig
+  varSig = sig
+  if (changed || !varOf(sx.value) || !varOf(sy.value)) {
     const b = strongestPair()
     sx.value = b?.a || props.vars[0]?.key
     sy.value = b?.b || props.vars[1]?.key
   }
 }, { immediate: true })
-const canLog = computed(() => [sx.value, sy.value].every((k) => grouped.value.every((s) => s.values[k] == null || s.values[k] > 0)))
-watch(canLog, (v) => { if (!v) logScale.value = false })
-const tf = (v) => (logScale.value ? Math.log10(v) : v)
+// 可取對數的軸：全部為正數、且不是標示 log: false 的指標（例如腕動儀指標）
+const canLogKey = (k) => varOf(k)?.log !== false && grouped.value.every((s) => s.values[k] == null || s.values[k] > 0)
+const canLog = computed(() => [sx.value, sy.value].some(canLogKey))
+watch(canLog, (v) => { logScale.value = v ? props.logTransform : false })
+const logAxis = (k) => logScale.value && canLogKey(k)
+const tf = (k, v) => (logAxis(k) ? Math.log10(v) : v)
 const axisLabel = (k) => {
   const v = varOf(k)
   if (!v) return ''
   const base = v.unit ? `${v.label}（${v.unit}）` : v.label
-  return logScale.value ? `log10 ${base}` : base
+  return logAxis(k) ? `log10 ${base}` : base
 }
 const scatterPts = computed(() => grouped.value.filter((s) => s.values[sx.value] != null && s.values[sy.value] != null).map((s) => ({
-  id: s.id, group: s.group, x: tf(s.values[sx.value]), y: tf(s.values[sy.value]), rawX: fmtV(sx.value, s.values[sx.value]), rawY: fmtV(sy.value, s.values[sy.value])
+  id: s.id, group: s.group, x: tf(sx.value, s.values[sx.value]), y: tf(sy.value, s.values[sy.value]), rawX: fmtV(sx.value, s.values[sx.value]), rawY: fmtV(sy.value, s.values[sy.value])
 })))
 const scatterStat = computed(() => spearman(grouped.value.map((s) => s.values[sx.value] ?? null), grouped.value.map((s) => s.values[sy.value] ?? null)))
 
@@ -278,7 +287,7 @@ const caption = computed(() => {
       const mean = [...up.slice(0, 2).map((x) => hi(x.k)), ...dn.slice(0, 2).map((x) => lo(x.k))].filter(Boolean)
       return `${Rr(g.name)}在${L(seg.join('，在 '))}${mean.length ? `，代表${L(mean.join('、'))}` : ''}`
     })
-    return `以全部受試者（n = ${nTot}）的中位數與四分位距將 ${props.vars.length} 項指標${logKeys.value.size ? '取 log10 後' : ''}標準化為穩健 z 分數，比較各組分布（山脊圖；短直線為各組中位數）：` +
+    return `以全部受試者（n = ${nTot}）的中位數與四分位距將 ${props.vars.length} 項指標${logWord.value}標準化為穩健 z 分數，比較各組分布（山脊圖；短直線為各組中位數）：` +
       lines.join('；') + `。z = 0 代表與整體中位數相同，|z| ≥ 0.3 才列出${extremeN.value ? `；另有 ${extremeN.value} 個 |z| > 3.5 的極端值未畫入密度曲線` : ''}。`
   }
   if (tab.value === 'radar') {
@@ -290,7 +299,7 @@ const caption = computed(() => {
       return { k: v.key, label: v.label, top, bot, d: top.z - bot.z }
     }).sort((a, b) => b.d - a.d)
     const big = diffs.filter((x) => x.d >= 0.3).slice(0, 4)
-    let s = `雷達圖呈現各組在 ${props.vars.length} 項指標的中位數穩健 z 分數輪廓（${logKeys.value.size ? '取 log10 後標準化，' : ''}虛線圓為整體中位數 z = 0，越往外代表越高；n = ${nTot}）。`
+    let s = `雷達圖呈現各組在 ${props.vars.length} 項指標的中位數穩健 z 分數輪廓（${!logWord.value ? '' : logWord.value.startsWith('（') ? logWord.value.replace(/^（|）$/g, '') + '、標準化，' : '取 log10 後標準化，'}虛線圓為整體中位數 z = 0，越往外代表越高；n = ${nTot}）。`
     if (!big.length) return s + '各組輪廓大致重疊，各指標的組間差距都小於 0.3 個標準化單位，代表整體型態相近。'
     s += '組間輪廓差距最大的是 ' + big.map((x) => `${x.label}（${x.top.g} z = ${zTxt(x.top.z)} vs ${x.bot.g} z = ${zTxt(x.bot.z)}）`).join('、') + '。'
     const byTop = {}
@@ -308,7 +317,7 @@ const caption = computed(() => {
       const pos = use.filter((x) => x.l > 0).map((x) => x.label), neg = use.filter((x) => x.l < 0).map((x) => x.label)
       return `${pos.length ? pos.join('、') : ''}${pos.length && neg.length ? '，並與 ' : ''}${neg.length ? neg.join('、') + (pos.length ? ' 反向' : '（反向）') : ''}`
     }
-    let s = `主成分分析（PCA；${r.n} 位所有指標皆有值者，${r.keys.length} 項指標${logKeys.value.size ? "取 log10 後" : ""}標準化）：PC1 與 PC2 分別解釋 ${r.explained[0].toFixed(1)}% 與 ${r.explained[1].toFixed(1)}% 的變異。`
+    let s = `主成分分析（PCA；${r.n} 位所有指標皆有值者，${r.keys.length} 項指標${logWord.value}標準化）：PC1 與 PC2 分別解釋 ${r.explained[0].toFixed(1)}% 與 ${r.explained[1].toFixed(1)}% 的變異。`
     s += `PC1 主要由 ${desc(0)} 組成；PC2 主要反映 ${desc(1)}。`
     if (r.explained[0] + r.explained[1] < 50) s += `前兩個主成分合計僅 ${(r.explained[0] + r.explained[1]).toFixed(1)}%，表示指標之間沒有單一主導的共同變化方向。`
     const t1 = groupTest(G.map((g) => r.scores.filter((p) => p.group === g.name).map((p) => p.x)))
@@ -339,7 +348,7 @@ const caption = computed(() => {
       }).filter(Boolean)
       if (per.length) s += `分組來看：${per.join('、')}。`
     }
-    return s + `實線為線性迴歸、灰帶為 95% 信賴區間${logScale.value ? '（兩軸取 log10）' : ''}，上方與右側為各組的邊際密度。相關性不代表因果關係。`
+    return s + `實線為線性迴歸、灰帶為 95% 信賴區間${logAxis(sx.value) && logAxis(sy.value) ? '（兩軸取 log10）' : logAxis(sx.value) || logAxis(sy.value) ? `（${varOf(logAxis(sx.value) ? sx.value : sy.value)?.label} 取 log10）` : ''}，上方與右側為各組的邊際密度。相關性不代表因果關係。`
   }
   if (tab.value === 'roc') {
     const cs = rocCurves.value
