@@ -28,7 +28,7 @@
         <el-sub-menu index="meds-group">
           <template #title><el-icon><FirstAidKit /></el-icon><span>受試者管理</span></template>
           <el-menu-item index="/subjects"><el-icon><Collection /></el-icon><template #title>受試者名單</template></el-menu-item>
-          <el-menu-item index="/subject-analysis"><el-icon><DataAnalysis /></el-icon><template #title>受試者分析</template></el-menu-item>
+          <el-menu-item index="/subject-analysis"><el-icon><DataAnalysis /></el-icon><template #title>受試者指標分析</template></el-menu-item>
           <el-menu-item index="/patients"><el-icon><List /></el-icon><template #title>受試者用藥清單</template></el-menu-item>
           <el-menu-item index="/med-analysis"><el-icon><TrendCharts /></el-icon><template #title>受試者藥物分析</template></el-menu-item>
         </el-sub-menu>

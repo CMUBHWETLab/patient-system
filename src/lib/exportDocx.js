@@ -205,3 +205,43 @@ export function buildCurrentTableDoc(D, { groups, rows, title = '描述性統計
     }]
   })
 }
+
+/**
+ * 一般表格（受試者指標分析等頁面用）：標題＋表格＋圖說。A4 直向（欄位多時可橫向）
+ * @param headers 欄名陣列；rows 二維陣列（已格式化字串）；numFrom 從第幾欄開始靠右對齊（數值欄）
+ */
+export function buildSimpleTableDoc(D, { title, headers, rows, caption = '', note = '', numFrom = 1, landscape = false }) {
+  const { Document, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle, AlignmentType, ShadingType, VerticalAlign, PageOrientation } = D
+  const FONT = { ascii: 'Times New Roman', hAnsi: 'Times New Roman', eastAsia: 'Microsoft JhengHei', cs: 'Times New Roman' }
+  const LINE = { style: BorderStyle.SINGLE, size: 4, color: 'BFBFBF' }
+  const ALL = { top: LINE, bottom: LINE, left: LINE, right: LINE }
+  const run = (text, o = {}) => new TextRun({ text: String(text ?? ''), font: FONT, size: o.size ?? 18, bold: o.bold, color: o.color })
+  const cell = (text, i, head) =>
+    new TableCell({
+      children: [new Paragraph({ alignment: head ? AlignmentType.CENTER : i >= numFrom ? AlignmentType.RIGHT : AlignmentType.LEFT, spacing: { before: 40, after: 40 }, children: [run(text, { bold: head || i === 0 })] })],
+      borders: ALL,
+      verticalAlign: VerticalAlign.CENTER,
+      shading: head ? { type: ShadingType.CLEAR, color: 'auto', fill: 'F2F2F2' } : undefined
+    })
+  const table = new Table({
+    rows: [
+      new TableRow({ tableHeader: true, children: headers.map((h, i) => cell(h, i, true)) }),
+      ...rows.map((r) => new TableRow({ children: r.map((v, i) => cell(v, i, false)) }))
+    ],
+    width: { size: 100, type: WidthType.PERCENTAGE }
+  })
+  const children = [
+    new Paragraph({ spacing: { after: 60 }, children: [run(title, { bold: true, size: 28 })] }),
+    ...(note ? [new Paragraph({ spacing: { after: 160 }, children: [run(note, { size: 18, color: '595959' })] })] : []),
+    table,
+    ...(caption ? [new Paragraph({ spacing: { before: 160 }, children: [run('圖說：', { bold: true, size: 20 }), run(caption, { size: 20 })] })] : []),
+    new Paragraph({ spacing: { before: 120 }, children: [run(`匯出時間：${new Date().toLocaleString('zh-TW', { hour12: false })}`, { size: 16, color: '808080' })] })
+  ]
+  return new Document({
+    styles: { default: { document: { run: { font: FONT, size: 18 } } } },
+    sections: [{
+      properties: { page: { size: { width: 11906, height: 16838, orientation: landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: 1000, bottom: 1000, left: 1000, right: 1000 } } },
+      children
+    }]
+  })
+}

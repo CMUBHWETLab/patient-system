@@ -5,12 +5,10 @@
       <div class="hero-top">
         <div class="hero-text">
           <div class="hero-kicker">ICOPE · APOE · Blood Biomarkers</div>
-          <h1>受試者分析</h1>
+          <h1>受試者指標分析</h1>
           <p v-if="data" class="hero-sub">
-            {{ tp }} 共 <strong>{{ list.length }} 位受試者</strong>：ICOPE 六大領域篩檢（{{ withIcope.length }} 位）、APOE 基因型（{{ withGeno.length }} 位）、{{ markers.length }} 項血液生物標記（{{ withBlood.length }} 位）。
-            上傳後自動完成描述統計、ICOPE 陽性 vs 陰性、APOE 分組比較與生物標記相關分析。
+            {{ tp }} 共 <strong>{{ list.length }} 位受試者</strong>：ICOPE 六大領域篩檢（{{ withIcope.length }} 位）、APOE 基因型（{{ withGeno.length }} 位）、{{ markers.length }} 項血液生物標記（{{ withBlood.length }} 位）
           </p>
-          <p v-else class="hero-sub">上傳深耕格式的 Excel（工作表 P1ICOPE、P1APOE、P1Biomarker），這裡會自動產生統計表、圖表與圖說，並可下載分析結果。</p>
         </div>
         <div class="hero-actions">
           <el-upload :auto-upload="false" :show-file-list="false" accept=".xlsx,.xls" :on-change="onPick">
@@ -29,7 +27,7 @@
 
     <div v-if="loading" v-loading="true" class="card empty" />
     <div v-else-if="!data" class="card empty">
-      <el-empty description="還沒有資料。請按右上角「上傳 Excel」。只會保存受試者編號與數值，原始檔案不會保存。" />
+      <el-empty description="還沒有資料" />
     </div>
 
     <template v-else>
@@ -90,7 +88,10 @@
             <FigCaption :text="captions.icope" />
           </div>
           <div class="card">
-            <h3 class="card-title">APOE 基因型分布</h3>
+            <div class="card-head">
+              <h3 class="card-title">APOE 基因型分布</h3>
+              <TableDl :busy="dlBusy" @word="dlTable('apoe', 'word')" @excel="dlTable('apoe', 'excel')" />
+            </div>
             <p class="card-sub">n = {{ withGeno.length }}（{{ list.length - withGeno.length }} 位沒有基因型資料{{ noGenoIds.length ? '：' + noGenoIds.join('、') : '' }}）</p>
             <div class="table-wrap">
               <table>
@@ -124,6 +125,9 @@
           目前依設定沿用 Excel 原本的比值，請與檢驗單位確認比值的計算方式與單位。
         </div>
         <div class="card">
+          <div class="card-head end">
+            <TableDl :busy="dlBusy" @word="dlTable('desc', 'word')" @excel="dlTable('desc', 'excel')" />
+          </div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>生物標記</th><th>單位</th><th class="num">n</th><th class="num">中位數</th><th class="num">IQR</th><th class="num">平均 ± SD</th><th class="num">最小–最大</th></tr></thead>
@@ -154,6 +158,10 @@
         </div>
         <div class="grid-cmp">
           <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">ICOPE 陽性 vs 陰性：{{ markers.length }} 項生物標記</h3>
+              <TableDl :busy="dlBusy" @word="dlTable('icope', 'word')" @excel="dlTable('icope', 'excel')" />
+            </div>
             <CompareTable :rows="icopeCmp" a-name="陽性" b-name="陰性" :selected="icopeMarker" @pick="(k) => (icopeMarker = k)" />
             <FigCaption :text="captions.icopeCmp" />
           </div>
@@ -186,6 +194,10 @@
         <p v-for="s in apoeSkipped" :key="s" class="muted">{{ s }}</p>
         <div v-if="apoeCur" class="grid-cmp">
           <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">{{ apoeCur.grp }} vs ε3/ε3：{{ markers.length }} 項生物標記</h3>
+              <TableDl :busy="dlBusy" @word="dlTable('apoeCmp', 'word')" @excel="dlTable('apoeCmp', 'excel')" />
+            </div>
             <CompareTable :rows="apoeCur.rows" :a-name="apoeCur.grp" b-name="ε3/ε3" :selected="apoeMarker" @pick="(k) => (apoeMarker = k)" />
             <FigCaption :text="captions.apoeCmp" />
           </div>
@@ -225,7 +237,10 @@
             <FigCaption :text="captions.corr" />
           </div>
           <div class="card">
-            <h3 class="card-title">FDR 校正後顯著的相關（q &lt; .05）</h3>
+            <div class="card-head">
+              <h3 class="card-title">FDR 校正後顯著的相關（q &lt; .05）</h3>
+              <TableDl :busy="dlBusy" @word="dlTable('corr', 'word')" @excel="dlTable('corr', 'excel')" />
+            </div>
             <p class="card-sub">依 |ρ| 排序；灰字為由同一指標衍生的比值（本來就相關）</p>
             <div class="table-wrap corr-list">
               <table>
@@ -249,7 +264,7 @@
 </template>
 
 <script setup>
-// 受試者分析：上傳深耕格式 Excel（ICOPE／APOE／血液生物標記）→ 自動統計、圖表、圖說 → 下載分析結果
+// 受試者指標分析：上傳深耕格式 Excel（ICOPE／APOE／血液生物標記）→ 自動統計、圖表、圖說 → 下載分析結果
 // 只保存編號與數值（app_settings: cohort_data），原始檔案不保存
 import { computed, h, onMounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -512,7 +527,7 @@ const safe = (s) => String(s).replace(/[\\/:*?"<>|\s]+/g, '_')
 async function exportPng(svgEl, name) {
   if (!svgEl) return ElMessage.error('找不到圖表，請稍後再試')
   try {
-    await svgToPng(svgEl, `受試者分析_${safe(name)}_500dpi.png`, 500)
+    await svgToPng(svgEl, `受試者指標分析_${safe(name)}_500dpi.png`, 500)
   } catch (e) {
     ElMessage.error('圖片產生失敗：' + e.message)
   }
@@ -572,13 +587,107 @@ async function downloadExcel() {
     const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
     const d = new Date()
     const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
-    saveBlob(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `受試者分析_${tp.value}_分析結果_${ymd}.xlsx`)
+    saveBlob(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `受試者指標分析_${tp.value}_分析結果_${ymd}.xlsx`)
   } catch (e) {
     ElMessage.error('下載失敗：' + e.message)
   } finally {
     downloading.value = false
   }
 }
+
+// ---------- 單一表格下載（Word 表格＋圖說／Excel） ----------
+const dlBusy = ref(false)
+const pq = (v) => (v == null ? '—' : v < 0.001 ? '<.001' : v.toFixed(3).replace(/^0/, ''))
+function cmpWordRows(rows) {
+  return rows.map((r) => {
+    const dg = digitsFor(r.b.median ?? r.a.median)
+    const c = (d) => (d.n ? `${fmtNum(d.median, dg)} [${fmtNum(d.q1, dg)}–${fmtNum(d.q3, dg)}]` : '—')
+    return [r.unit ? `${r.label}（${r.unit}）` : r.label, String(r.a.n || 0), c(r.a), String(r.b.n || 0), c(r.b), r.U == null ? '—' : fmtNum(r.U, 1), r.r == null ? '—' : rhoText(r.r), pq(r.p), pq(r.q)]
+  })
+}
+const cmpHeaders = (a, b) => ['生物標記', `${a} n`, `${a} 中位數 [IQR]`, `${b} n`, `${b} 中位數 [IQR]`, 'U', 'r', 'p', 'q']
+
+function tableSpec(kind) {
+  const cap = captions.value
+  if (kind === 'apoe') {
+    return {
+      title: 'APOE 基因型分布', file: 'APOE基因型分布', caption: cap.apoe,
+      note: `n = ${withGeno.value.length}${noGenoIds.value.length ? `（${noGenoIds.value.length} 位沒有基因型資料：${noGenoIds.value.join('、')}）` : ''}`,
+      headers: ['基因型', '分組', '人數', '%'], numFrom: 2,
+      rows: genoRows.value.map((g) => [g.g, g.grp, String(g.n), g.pct.toFixed(1)]),
+      aoa: [['基因型', '分組', '人數', '%'], ...genoRows.value.map((g) => [g.g, g.grp, g.n, Number(g.pct.toFixed(1))])]
+    }
+  }
+  if (kind === 'desc') {
+    return {
+      title: '血液生物標記描述統計', file: '血液生物標記描述統計', landscape: true,
+      note: `有抽血資料者 n = ${withBlood.value.length}`,
+      headers: ['生物標記', '單位', 'n', '中位數', 'IQR', '平均 ± SD', '最小–最大'], numFrom: 2,
+      rows: descRows.value.map((r) => [r.label, r.unit || '—', String(r.d.n), fmtNum(r.d.median, r.dg), `${fmtNum(r.d.q1, r.dg)}–${fmtNum(r.d.q3, r.dg)}`,
+        `${fmtNum(r.d.mean, r.dg)} ± ${fmtNum(r.d.sd, r.dg)}`, `${fmtNum(r.d.min, r.dg)}–${fmtNum(r.d.max, r.dg)}`]),
+      aoa: [['生物標記', '單位', 'n', '中位數', 'Q1', 'Q3', '平均', 'SD', '最小', '最大'],
+        ...descRows.value.map((r) => [r.label, r.unit, r.d.n, r4(r.d.median), r4(r.d.q1), r4(r.d.q3), r4(r.d.mean), r4(r.d.sd), r4(r.d.min), r4(r.d.max)])]
+    }
+  }
+  if (kind === 'icope') {
+    return {
+      title: 'ICOPE 陽性 vs 陰性：血液生物標記比較', file: 'ICOPE陽性vs陰性', caption: cap.icopeCmp, landscape: true,
+      note: 'Mann–Whitney U 檢定；q 為 Benjamini–Hochberg FDR 校正；r 為 rank-biserial 效果量（r > 0 代表陽性組較高）',
+      headers: cmpHeaders('陽性', '陰性'), rows: cmpWordRows(icopeCmp.value), aoa: cmpSheet(icopeCmp.value, 'ICOPE陽性', 'ICOPE陰性')
+    }
+  }
+  if (kind === 'apoeCmp' && apoeCur.value) {
+    const g = apoeCur.value.grp
+    return {
+      title: `APOE ${g} vs ε3/ε3：血液生物標記比較`, file: `APOE_${g.replace(' carrier', '')}vsε3ε3`, caption: cap.apoeCmp, landscape: true,
+      note: `Mann–Whitney U 檢定；q 為 Benjamini–Hochberg FDR 校正；r 為 rank-biserial 效果量（r > 0 代表 ${g} 較高）`,
+      headers: cmpHeaders(g, 'ε3/ε3'), rows: cmpWordRows(apoeCur.value.rows), aoa: cmpSheet(apoeCur.value.rows, g, 'ε3/ε3')
+    }
+  }
+  if (kind === 'corr') {
+    return {
+      title: 'FDR 校正後顯著的生物標記相關（q < .05）', file: '生物標記顯著相關', caption: cap.corr,
+      note: `Spearman 等級相關；${corr.value.pairs.length} 組配對以 Benjamini–Hochberg FDR 校正`,
+      headers: ['指標 A', '指標 B', 'n', 'ρ', 'p', 'q'], numFrom: 2,
+      rows: sigPairs.value.map((p) => [p.a.label, p.b.label, String(p.n), rhoText(p.rho), pq(p.p), pq(p.q)]),
+      aoa: [['指標 A', '指標 B', 'n', 'Spearman ρ', 'p', 'q（BH-FDR）'], ...sigPairs.value.map((p) => [p.a.label, p.b.label, p.n, r4(p.rho), r3p(p.p), r3p(p.q)])]
+    }
+  }
+  return null
+}
+
+async function dlTable(kind, fmt) {
+  const t = tableSpec(kind)
+  if (!t) return
+  dlBusy.value = true
+  try {
+    const name = `受試者指標分析_${tp.value}_${t.file}`
+    if (fmt === 'word') {
+      const [D, X] = await Promise.all([import('docx'), import('@/lib/exportDocx')])
+      const doc = X.buildSimpleTableDoc(D, { title: t.title, headers: t.headers, rows: t.rows, caption: t.caption || '', note: t.note || '', numFrom: t.numFrom ?? 1, landscape: !!t.landscape })
+      saveBlob(await D.Packer.toBlob(doc), `${name}.docx`)
+    } else {
+      const XLSX = await import('xlsx')
+      const wb = XLSX.utils.book_new()
+      const ws = XLSX.utils.aoa_to_sheet([...t.aoa, ...(t.caption ? [[], ['圖說', t.caption]] : [])])
+      ws['!cols'] = t.aoa[0].map((_, i) => ({ wch: i === 0 ? 16 : 13 }))
+      XLSX.utils.book_append_sheet(wb, ws, t.file.slice(0, 31))
+      const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
+      saveBlob(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${name}.xlsx`)
+    }
+  } catch (e) {
+    ElMessage.error('下載失敗：' + e.message)
+  } finally {
+    dlBusy.value = false
+  }
+}
+
+const TableDl = (props, { emit }) => h('div', { class: 'tbl-dl' }, [
+  h('button', { class: 'png', disabled: props.busy, title: '下載 Word 表格（含圖說）', onClick: () => emit('word') }, 'Word'),
+  h('button', { class: 'png', disabled: props.busy, title: '下載 Excel 表格', onClick: () => emit('excel') }, 'Excel')
+])
+TableDl.props = ['busy']
+TableDl.emits = ['word', 'excel']
 
 function scrollTo(id) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -609,6 +718,8 @@ CompareTable.emits = ['pick']
 
 <style scoped>
 .empty { min-height: 220px; }
+.rpt .tbl-dl { display: flex; gap: 6px; }
+.rpt .card-head.end { justify-content: flex-end; margin-bottom: 6px; }
 .rpt .grid-cmp { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 @media (max-width: 1100px) { .rpt .grid-cmp { grid-template-columns: 1fr; } }
 .rpt .mini-table { margin-top: 10px; width: auto; }
