@@ -5,7 +5,8 @@
       <circle cx="5" cy="5" r="4.5" :fill="g.color" />
       <text x="14" y="9" font-size="11.5" font-weight="700" :fill="g.color">{{ g.name }}</text>
     </g>
-    <text v-if="stat" :x="X1" :y="14 + 9" text-anchor="end" font-size="11" font-weight="700" :font-family="MONO" :fill="statSig ? '#be123c' : '#0f172a'">{{ stat }}</text>
+    <!-- 統計文字放第二行，避免與圖例重疊（分時間點列出時較長） -->
+    <text v-if="stat" :x="X0" :y="37" font-size="11" font-weight="700" :font-family="MONO" :fill="statSig ? '#be123c' : '#0f172a'">{{ stat }}</text>
 
     <!-- 上方、右方邊際密度 -->
     <path v-for="m in margX" :key="'mx' + m.name" :d="m.path" :fill="m.color" fill-opacity="0.22" :stroke="m.color" stroke-width="1.2" />
@@ -49,8 +50,8 @@ const props = defineProps({
 })
 const SANS = '-apple-system, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif'
 const MONO = 'ui-monospace, Consolas, Menlo, monospace'
-const W = 620, H = 540, MARG = 62
-const X0 = 62, X1 = W - MARG - 14, Y0 = 32 + MARG, Y1 = H - 44
+const W = 620, H = 556, MARG = 62
+const X0 = 62, X1 = W - MARG - 14, Y0 = 48 + MARG, Y1 = H - 44
 const svg = ref()
 defineExpose({ svg })
 const colorOf = (name) => props.groups.find((g) => g.name === name)?.color || '#64748b'
