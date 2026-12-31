@@ -16,7 +16,7 @@
       <text :x="PAD_L - 8" :y="y0(i) + rowH / 2 + 4" text-anchor="end" font-size="11.5" font-weight="600" fill="#1e293b">{{ r.label }}</text>
       <rect v-for="(b, j) in r.bars" :key="b.group" :x="PAD_L" :y="y0(i) + 4 + j * (BAR + 1)" :width="Math.max(1, xOf(b.pct) - PAD_L)" :height="BAR" rx="2"
         :fill="b.color" style="cursor: pointer"
-        @mousemove="(e) => showTip(e, `<strong>${esc(r.label)}｜${esc(b.group)}</strong><br>${b.n} / ${b.N} 人（${b.pct.toFixed(1)}%）<br>Fisher p = ${fmtP(r.p)}`)" @mouseleave="hideTip" />
+        @mousemove="(e) => showTip(e, `<strong>${esc(r.label)}｜${esc(b.group)}</strong><br>${b.n} / ${b.N} 人（${b.pct.toFixed(1)}%）<br>${esc(testName)} p = ${fmtP(r.p)}`)" @mouseleave="hideTip" />
       <text :x="W - 6" :y="y0(i) + rowH / 2 + 4" text-anchor="end" font-size="10.5" :font-family="MONO" :font-weight="r.p < 0.05 ? 700 : 400"
         :fill="r.p < 0.05 ? '#166534' : '#94a3b8'">p={{ fmtP(r.p) }}{{ r.p < 0.05 ? '*' : '' }}</text>
     </g>
@@ -33,7 +33,9 @@ import { esc, hideTip, showTip } from '@/lib/svgTip'
  */
 const props = defineProps({
   groups: { type: Array, required: true },
-  rows: { type: Array, required: true }
+  rows: { type: Array, required: true },
+  /** 右側 p 值的檢定名稱 */
+  testName: { type: String, default: 'Fisher' }
 })
 
 const SANS = '-apple-system, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif'

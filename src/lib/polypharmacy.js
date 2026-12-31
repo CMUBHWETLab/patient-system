@@ -1,9 +1,9 @@
 // 多重用藥分析：藥物分類（沿用「多重用藥統計分析報告」的編碼）與無母數統計
 // 不依賴 Vue，瀏覽器與 Node 都能用
 import DICT from './drugDict.json'
-import { bh, chiSquareP, kruskalWallis, logGamma, mannWhitney } from './nonparam.js'
+import { bh, chiSquareP, fisherExact2xK, kruskalWallis, mannWhitney } from './nonparam.js'
 
-export { bh, chiSquareP, kruskalWallis, mannWhitney }
+export { bh, chiSquareP, fisherExact2xK, kruskalWallis, mannWhitney }
 
 /** 藥物類別：中文名稱與顏色（與報告的 med-pill 配色一致） */
 export const CLASS_INFO = {
@@ -74,8 +74,6 @@ export function profileOf(rec, group) {
 
 // ======================= 統計 =======================
 
-const logChoose = (n, k) => logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1)
-
 /** Holm 校正 */
 export function holm(ps) {
   const order = ps.map((p, i) => [p, i]).sort((x, y) => x[0] - y[0])
@@ -87,35 +85,6 @@ export function holm(ps) {
     prev = adj
   })
   return out
-}
-
-/**
- * Fisher 精確檢定（2 × k，Freeman–Halton 推廣）。
- * yes[j] = 第 j 組「有」的人數，n[j] = 第 j 組總人數 → 雙尾 p
- */
-export function fisherExact2xK(yes, n) {
-  const k = n.length
-  const N = n.reduce((s, v) => s + v, 0)
-  const R = yes.reduce((s, v) => s + v, 0)
-  if (!N || R === 0 || R === N) return 1
-  const base = logChoose(N, R)
-  const logP = (xs) => xs.reduce((s, x, j) => s + logChoose(n[j], x), 0) - base
-  const obs = logP(yes)
-  let p = 0
-  const xs = new Array(k)
-  const capAfter = n.map((_, j) => n.slice(j + 1).reduce((s, v) => s + v, 0))
-  const walk = (j, left) => {
-    if (j === k - 1) {
-      if (left > n[j]) return
-      xs[j] = left
-      const lp = logP(xs)
-      if (lp <= obs + 1e-7) p += Math.exp(lp)
-      return
-    }
-    for (let x = Math.max(0, left - capAfter[j]); x <= Math.min(n[j], left); x++) { xs[j] = x; walk(j + 1, left - x) }
-  }
-  walk(0, R)
-  return Math.min(1, p)
 }
 
 /** 卡方獨立性檢定（r × c）→ { chi2, df, p } */

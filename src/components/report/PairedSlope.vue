@@ -21,8 +21,8 @@
       <text :x="X2 + 12" :y="yOf(m2) + 4" text-anchor="start" font-size="11" font-weight="700" :font-family="MONO" fill="#0f172a">{{ fmt(m2, digits) }}</text>
     </template>
 
-    <text :x="X1" :y="H - PAD_B + 18" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">第 1 次</text>
-    <text :x="X2" :y="H - PAD_B + 18" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">第 2 次</text>
+    <text :x="X1" :y="H - PAD_B + 18" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">{{ labels[0] }}</text>
+    <text :x="X2" :y="H - PAD_B + 18" text-anchor="middle" font-size="12.5" font-weight="700" fill="#334155">{{ labels[1] }}</text>
     <text :x="W / 2" :y="H - PAD_B + 34" text-anchor="middle" font-size="10.5" :font-family="MONO" fill="#64748b">
       n={{ pairs.length }}｜上升 {{ up }} 人・下降 {{ pairs.length - up }} 人
     </text>
@@ -49,7 +49,9 @@ const props = defineProps({
   unit: { type: String, default: '' },
   digits: { type: Number, default: 1 },
   pText: { type: String, default: '' },
-  pSig: { type: Boolean, default: false }
+  pSig: { type: Boolean, default: false },
+  /** 兩個時間點的名稱 */
+  labels: { type: Array, default: () => ['第 1 次', '第 2 次'] }
 })
 
 const SANS = '-apple-system, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif'
@@ -69,7 +71,7 @@ const fmt = (v, d) => (v == null ? '—' : Number(v).toFixed(d))
 const m1 = computed(() => props.pairs.reduce((s, p) => s + p.first, 0) / (props.pairs.length || 1))
 const m2 = computed(() => props.pairs.reduce((s, p) => s + p.second, 0) / (props.pairs.length || 1))
 const up = computed(() => props.pairs.filter((p) => p.second >= p.first).length)
-const tipOf = (p) => `<strong>${esc(p.id)}</strong><br>第 1 次 ${fmt(p.first, props.digits)} → 第 2 次 ${fmt(p.second, props.digits)}<br>變化 ${p.second - p.first >= 0 ? '+' : ''}${fmt(p.second - p.first, props.digits)}`
+const tipOf = (p) => `<strong>${esc(p.id)}</strong><br>${esc(props.labels[0])} ${fmt(p.first, props.digits)} → ${esc(props.labels[1])} ${fmt(p.second, props.digits)}<br>變化 ${p.second - p.first >= 0 ? '+' : ''}${fmt(p.second - p.first, props.digits)}`
 
 const domain = computed(() => {
   const vals = props.pairs.flatMap((p) => [p.first, p.second])

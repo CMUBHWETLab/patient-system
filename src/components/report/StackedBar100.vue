@@ -2,7 +2,7 @@
   <svg ref="svg" :viewBox="`0 0 ${W} ${H}`" width="100%" :style="{ maxWidth: W + 'px', display: 'block' }" :font-family="SANS">
     <!-- 圖例 -->
     <g :transform="`translate(${PAD_L}, 8)`">
-      <g v-for="(c, i) in categories" :key="c.key" :transform="`translate(${i * 150}, 0)`">
+      <g v-for="(c, i) in categories" :key="c.key" :transform="`translate(${i * LEG}, 0)`">
         <rect width="11" height="11" rx="2" :fill="c.color" />
         <text x="16" y="10" font-size="11" fill="#334155">{{ c.label }}</text>
       </g>
@@ -47,6 +47,7 @@ const PAD_R = 16
 const PAD_T = 36
 const PAD_B = 28
 const H = computed(() => PAD_T + props.rows.length * ROW + PAD_B)
+const LEG = computed(() => Math.min(150, Math.floor((W - PAD_L) / Math.max(1, props.categories.length))))
 const svg = ref()
 defineExpose({ svg })
 

@@ -26,11 +26,16 @@
           <el-menu-item index="/patient-notes"><el-icon><Notebook /></el-icon><template #title>門診患者備註</template></el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="meds-group">
-          <template #title><el-icon><FirstAidKit /></el-icon><span>受試者管理</span></template>
+          <template #title><el-icon><User /></el-icon><span>受試者管理</span></template>
           <el-menu-item index="/subjects"><el-icon><Collection /></el-icon><template #title>受試者名單</template></el-menu-item>
-          <el-menu-item index="/subject-analysis"><el-icon><DataAnalysis /></el-icon><template #title>受試者指標分析</template></el-menu-item>
+          <el-menu-item index="/scales"><el-icon><Tickets /></el-icon><template #title>受試者量表</template></el-menu-item>
           <el-menu-item index="/patients"><el-icon><List /></el-icon><template #title>受試者用藥清單</template></el-menu-item>
-          <el-menu-item index="/med-analysis"><el-icon><TrendCharts /></el-icon><template #title>受試者藥物分析</template></el-menu-item>
+        </el-sub-menu>
+        <el-sub-menu index="analysis-group">
+          <template #title><el-icon><FirstAidKit /></el-icon><span>受試者分析</span></template>
+          <el-menu-item index="/med-analysis"><el-icon><Notebook /></el-icon><template #title>受試者藥物分析</template></el-menu-item>
+          <el-menu-item index="/subject-analysis"><el-icon><DataBoard /></el-icon><template #title>受試者指標分析</template></el-menu-item>
+          <el-menu-item index="/scale-analysis"><el-icon><Histogram /></el-icon><template #title>受試者量表分析</template></el-menu-item>
         </el-sub-menu>
         <el-menu-item index="/temp-files">
           <el-icon><FolderOpened /></el-icon><template #title>資料暫存區</template>

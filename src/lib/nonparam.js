@@ -110,3 +110,101 @@ export function kruskalWallis(groups) {
   return { H, df, p: chiSquareP(H, df) }
 }
 
+
+const logChoose = (n, k) => logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1)
+
+/**
+ * Fisher 精確檢定（2 × k，Freeman–Halton 推廣）。
+ * yes[j] = 第 j 組「有」的人數，n[j] = 第 j 組總人數 → 雙尾 p
+ */
+export function fisherExact2xK(yes, n) {
+  const k = n.length
+  const N = n.reduce((s, v) => s + v, 0)
+  const R = yes.reduce((s, v) => s + v, 0)
+  if (!N || R === 0 || R === N) return 1
+  const base = logChoose(N, R)
+  const logP = (xs) => xs.reduce((s, x, j) => s + logChoose(n[j], x), 0) - base
+  const obs = logP(yes)
+  let p = 0
+  const xs = new Array(k)
+  const capAfter = n.map((_, j) => n.slice(j + 1).reduce((s, v) => s + v, 0))
+  const walk = (j, left) => {
+    if (j === k - 1) {
+      if (left > n[j]) return
+      xs[j] = left
+      const lp = logP(xs)
+      if (lp <= obs + 1e-7) p += Math.exp(lp)
+      return
+    }
+    for (let x = Math.max(0, left - capAfter[j]); x <= Math.min(n[j], left); x++) { xs[j] = x; walk(j + 1, left - x) }
+  }
+  walk(0, R)
+  return Math.min(1, p)
+}
+
+/**
+ * Wilcoxon 符號等級檢定（配對；差異 = 第 2 次 − 第 1 次，差異為 0 者排除）。
+ * 與 R wilcox.test(paired = TRUE) 相同：n < 50 且沒有同值、沒有 0 差異時用精確分布，否則用常態近似（同值與連續性校正）。
+ * pairs: [[第1次, 第2次], …] → { n（有效配對）, nz（差異 ≠ 0）, V（正差異等級和）, p, r（配對 rank-biserial，> 0 代表第 2 次較高） }
+ */
+export function wilcoxonSigned(pairs) {
+  const d = pairs.filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b)).map(([a, b]) => Math.round((b - a) * 1e9) / 1e9)
+  const nz = d.filter((v) => v !== 0)
+  const n = nz.length
+  if (!d.length) return null
+  if (!n) return { n: d.length, nz: 0, V: 0, p: 1, r: 0 }
+  const { r, ties } = rankAll(nz.map(Math.abs))
+  const V = nz.reduce((s, v, i) => s + (v > 0 ? r[i] : 0), 0)
+  const tot = (n * (n + 1)) / 2
+  let p
+  if (n < 50 && !ties && nz.length === d.length) {
+    const cnt = new Array(tot + 1).fill(0)
+    cnt[0] = 1
+    for (let i = 1; i <= n; i++) for (let s = tot; s >= i; s--) cnt[s] += cnt[s - i]
+    const all = 2 ** n
+    let lo = 0
+    for (let s = 0; s <= V; s++) lo += cnt[s]
+    let hi = 0
+    for (let s = V; s <= tot; s++) hi += cnt[s]
+    p = Math.min(1, (2 * Math.min(lo, hi)) / all)
+  } else {
+    const mu = tot / 2
+    const sigma = Math.sqrt((n * (n + 1) * (2 * n + 1)) / 24 - ties / 48)
+    const diff = V - mu
+    const z = sigma ? (diff - 0.5 * Math.sign(diff)) / sigma : 0
+    p = Math.min(1, 2 * normalSf(Math.abs(z)))
+  }
+  return { n: d.length, nz: n, V, p, r: (V - (tot - V)) / tot }
+}
+
+/**
+ * Friedman 檢定（重複量測、完整資料）。rows: [[時間1, 時間2, …], …]（每列一位受試者）
+ * → { n, k, chi2, df, p, W（Kendall's W 效果量） }；同值校正與 R friedman.test 相同
+ */
+export function friedman(rows) {
+  const n = rows.length
+  const k = rows[0]?.length || 0
+  if (n < 2 || k < 2) return null
+  const R = new Array(k).fill(0)
+  let T = 0
+  for (const row of rows) {
+    const { r, ties } = rankAll(row)
+    r.forEach((v, j) => { R[j] += v })
+    T += ties
+  }
+  const ss = R.reduce((s, v) => s + (v - (n * (k + 1)) / 2) ** 2, 0)
+  const den = n * k * (k + 1) - T / (k - 1)
+  if (den <= 0) return { n, k, chi2: 0, df: k - 1, p: 1, W: 0 }
+  const chi2 = (12 * ss) / den
+  return { n, k, chi2, df: k - 1, p: chiSquareP(chi2, k - 1), W: chi2 / (n * (k - 1)) }
+}
+
+/** McNemar 精確檢定（配對的二分變項）：b = 有→無、c = 無→有 的人數 → 雙尾 p（二項分布） */
+export function mcnemarExact(b, c) {
+  const m = b + c
+  if (!m) return 1
+  const k = Math.min(b, c)
+  let cdf = 0
+  for (let i = 0; i <= k; i++) cdf += Math.exp(logChoose(m, i) - m * Math.LN2)
+  return Math.min(1, 2 * cdf)
+}

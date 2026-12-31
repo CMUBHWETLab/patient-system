@@ -49,7 +49,7 @@
         <el-empty v-else description="所有指標都有值的人少於 4 位，無法做 PCA" />
       </template>
       <ScatterMarginal v-else-if="tab === 'scatter'" ref="figRef" :points="scatterPts" :groups="grp.groups" :x-label="axisLabel(sx)" :y-label="axisLabel(sy)"
-        :stat="scatterStat ? `Spearman ρ = ${rhoText(scatterStat.rho)}，${pText(scatterStat.p)}，n = ${scatterStat.n}` : ''" :stat-sig="scatterStat?.p < 0.05" />
+        :stat="scatterText" :stat-sig="!paired && scatterStat?.p < 0.05" />
       <template v-else-if="tab === 'roc'">
         <RocCurve v-if="rocCurves.length" ref="figRef" :curves="rocCurves" :title="`${rocPos} vs ${rocNeg}`" />
         <el-empty v-else description="請選擇目標組、對照組與至少一個指標（兩組各需 ≥ 2 人）" />
@@ -72,7 +72,7 @@ import ScatterMarginal from './ScatterMarginal.vue'
 import RocCurve from './RocCurve.vue'
 import FigCaption from './FigCaption.vue'
 import { spearman } from '@/lib/corr'
-import { kruskalWallis, mannWhitney } from '@/lib/nonparam'
+import { friedman, kruskalWallis, mannWhitney, wilcoxonSigned } from '@/lib/nonparam'
 import { median, pca, quantile, roc } from '@/lib/multivar'
 import { svgToPng } from '@/lib/svgPng'
 import { corrStrength, pText, rhoText } from '@/lib/watchMeaning'
@@ -90,6 +90,8 @@ const props = defineProps({
   trivialPair: { type: Function, default: () => false },
   /** 山脊圖、雷達圖、PCA 先取 log10（只對全部為正數的指標；適合偏態的血液生物標記） */
   logTransform: { type: Boolean, default: false },
+  /** 重複量測：分組＝時間點，subjects 為「受試者 × 時間點」的紀錄，需帶 pid（受試者編號）；檢定改用 Wilcoxon 符號等級／Friedman，不顯示 ROC */
+  paired: { type: Boolean, default: false },
   filePrefix: { type: String, default: '學術圖表' },
   dpi: { type: Number, default: 500 }
 })
@@ -106,7 +108,7 @@ const tab = ref('violin')
 const gid = ref(props.groupings[0]?.id)
 watch(() => props.groupings, (l) => { if (!l.some((g) => g.id === gid.value)) gid.value = l[0]?.id })
 const grp = computed(() => props.groupings.find((g) => g.id === gid.value) || props.groupings[0] || { groups: [], groupOf: () => null })
-const tabs = computed(() => TABS.filter((t) => t.id !== 'roc' || grp.value.groups.length >= 2))
+const tabs = computed(() => TABS.filter((t) => t.id !== 'roc' || (!props.paired && grp.value.groups.length >= 2)))
 
 const varOf = (k) => props.vars.find((v) => v.key === k)
 const labelMap = computed(() => Object.fromEntries(props.vars.map((v) => [v.key, v.label])))
@@ -134,13 +136,39 @@ function groupTest(arrs) {
   return r ? { name: 'Kruskal–Wallis', p: r.p } : null
 }
 
+/** 各組比較：獨立樣本用 Mann–Whitney／Kruskal–Wallis；重複量測（paired）依 pid 配對，用 Wilcoxon 符號等級／Friedman（只用各時間點都有值的人） */
+function testOf(valueOf) {
+  const G = grp.value.groups.map((g) => g.name)
+  const ok = (v) => v != null && Number.isFinite(v)
+  if (!props.paired) return groupTest(G.map((g) => grouped.value.filter((s) => s.group === g).map(valueOf).filter(ok)))
+  const by = new Map()
+  grouped.value.forEach((s) => {
+    const v = valueOf(s)
+    if (!ok(v)) return
+    if (!by.has(s.pid)) by.set(s.pid, {})
+    by.get(s.pid)[s.group] = v
+  })
+  const ms = [...by.values()]
+  const present = G.filter((g) => ms.some((m) => m[g] != null))
+  if (present.length < 2) return null
+  const rows = ms.filter((m) => present.every((g) => m[g] != null)).map((m) => present.map((g) => m[g]))
+  if (rows.length < 3) return null
+  if (present.length === 2) {
+    const w = wilcoxonSigned(rows)
+    return w ? { name: 'Wilcoxon 符號等級檢定', p: w.p, n: rows.length } : null
+  }
+  const f = friedman(rows)
+  return f ? { name: 'Friedman 檢定', p: f.p, n: rows.length } : null
+}
+const pairedNote = (t) => (props.paired && t?.n ? `，配對 n = ${t.n}` : '')
+
 // ---------- 小提琴圖 ----------
 const vKey = ref(props.vars[0]?.key)
 watch(() => props.vars, (l) => { if (!l.some((v) => v.key === vKey.value)) vKey.value = l[0]?.key }, { immediate: true })
 const violinGroups = computed(() => grp.value.groups.map((g) => ({
   ...g, points: grouped.value.filter((s) => s.group === g.name && s.values[vKey.value] != null).map((s) => ({ id: s.id, v: s.values[vKey.value] }))
 })))
-const violinTest = computed(() => groupTest(grp.value.groups.map((g) => valsOf(g.name, vKey.value))))
+const violinTest = computed(() => testOf((s) => s.values[vKey.value]))
 
 // ---------- z 分數（全部受試者合併標準化） ----------
 // 取 log10 的指標（logTransform 開啟、且全部為正數）
@@ -215,6 +243,15 @@ const scatterPts = computed(() => grouped.value.filter((s) => s.values[sx.value]
   id: s.id, group: s.group, x: tf(sx.value, s.values[sx.value]), y: tf(sy.value, s.values[sy.value]), rawX: fmtV(sx.value, s.values[sx.value]), rawY: fmtV(sy.value, s.values[sy.value])
 })))
 const scatterStat = computed(() => spearman(grouped.value.map((s) => s.values[sx.value] ?? null), grouped.value.map((s) => s.values[sy.value] ?? null)))
+// 圖上的統計文字：配對時分組列出（同一人重複出現，不合併計算）
+const scatterText = computed(() => {
+  if (!props.paired) return scatterStat.value ? `Spearman ρ = ${rhoText(scatterStat.value.rho)}，${pText(scatterStat.value.p)}，n = ${scatterStat.value.n}` : ''
+  return grp.value.groups.map((g) => {
+    const sub = grouped.value.filter((x) => x.group === g.name)
+    const r = spearman(sub.map((x) => x.values[sx.value] ?? null), sub.map((x) => x.values[sy.value] ?? null))
+    return r ? `${g.name} ρ = ${rhoText(r.rho)}` : null
+  }).filter(Boolean).join('｜')
+})
 
 // ---------- ROC ----------
 const rocPos = ref('')
@@ -270,10 +307,10 @@ const caption = computed(() => {
     const t = violinTest.value
     if (t && parts.length >= 2) {
       const top = [...parts].sort((a, b) => b.med - a.med)
-      if (t.p < 0.05) s += `${Rr(top[0].g)}最高、${Rr(top[top.length - 1].g)}最低，組間差異達顯著（${t.name}，${pText(t.p)}）${hi(k) ? `，代表${B(top[0].g)}${hi(k)}` : ''}。`
-      else s += `各組分布大致重疊，差異未達顯著（${t.name}，${pText(t.p)}）。`
+      if (t.p < 0.05) s += `${Rr(top[0].g)}最高、${Rr(top[top.length - 1].g)}最低，組間差異達顯著（${t.name}，${pText(t.p)}${pairedNote(t)}）${hi(k) ? `，代表${B(top[0].g)}${hi(k)}` : ''}。`
+      else s += `各組分布大致重疊，差異未達顯著（${t.name}，${pText(t.p)}${pairedNote(t)}）。`
     }
-    return s + '小提琴外形為核密度估計（越寬代表該數值附近的人越多），內部黑色細盒為四分位距、白點為中位數，每個點為一位受試者。'
+    return s + '小提琴外形為核密度估計（越寬代表該數值附近的人越多），內部黑色細盒為四分位距、白點為中位數，' + (props.paired ? '每個點為一位受試者在該時間點的分數；檢定只用各時間點都有資料的受試者（配對）。' : '每個點為一位受試者。')
   }
   if (tab.value === 'ridge') {
     const lines = G.map((g) => {
@@ -287,7 +324,7 @@ const caption = computed(() => {
       const mean = [...up.slice(0, 2).map((x) => hi(x.k)), ...dn.slice(0, 2).map((x) => lo(x.k))].filter(Boolean)
       return `${Rr(g.name)}在${L(seg.join('，在 '))}${mean.length ? `，代表${L(mean.join('、'))}` : ''}`
     })
-    return `以全部受試者（n = ${nTot}）的中位數與四分位距將 ${props.vars.length} 項指標${logWord.value}標準化為穩健 z 分數，比較各組分布（山脊圖；短直線為各組中位數）：` +
+    return `以全部${props.paired ? `紀錄（${nTot} 筆，受試者 × 時間點）` : `受試者（n = ${nTot}）`}的中位數與四分位距將 ${props.vars.length} 項指標${logWord.value}標準化為穩健 z 分數，比較各組分布（山脊圖；短直線為各組中位數）：` +
       lines.join('；') + `。z = 0 代表與整體中位數相同，|z| ≥ 0.3 才列出${extremeN.value ? `；另有 ${extremeN.value} 個 |z| > 3.5 的極端值未畫入密度曲線` : ''}。`
   }
   if (tab.value === 'radar') {
@@ -299,7 +336,7 @@ const caption = computed(() => {
       return { k: v.key, label: v.label, top, bot, d: top.z - bot.z }
     }).sort((a, b) => b.d - a.d)
     const big = diffs.filter((x) => x.d >= 0.3).slice(0, 4)
-    let s = `雷達圖呈現各組在 ${props.vars.length} 項指標的中位數穩健 z 分數輪廓（${!logWord.value ? '' : logWord.value.startsWith('（') ? logWord.value.replace(/^（|）$/g, '') + '、標準化，' : '取 log10 後標準化，'}虛線圓為整體中位數 z = 0，越往外代表越高；n = ${nTot}）。`
+    let s = `雷達圖呈現各組在 ${props.vars.length} 項指標的中位數穩健 z 分數輪廓（${!logWord.value ? '' : logWord.value.startsWith('（') ? logWord.value.replace(/^（|）$/g, '') + '、標準化，' : '取 log10 後標準化，'}虛線圓為整體中位數 z = 0，越往外代表越高；${props.paired ? `${nTot} 筆紀錄` : `n = ${nTot}`}）。`
     if (!big.length) return s + '各組輪廓大致重疊，各指標的組間差距都小於 0.3 個標準化單位，代表整體型態相近。'
     s += '組間輪廓差距最大的是 ' + big.map((x) => `${x.label}（${x.top.g} z = ${zTxt(x.top.z)} vs ${x.bot.g} z = ${zTxt(x.bot.z)}）`).join('、') + '。'
     const byTop = {}
@@ -317,11 +354,12 @@ const caption = computed(() => {
       const pos = use.filter((x) => x.l > 0).map((x) => x.label), neg = use.filter((x) => x.l < 0).map((x) => x.label)
       return `${pos.length ? pos.join('、') : ''}${pos.length && neg.length ? '，並與 ' : ''}${neg.length ? neg.join('、') + (pos.length ? ' 反向' : '（反向）') : ''}`
     }
-    let s = `主成分分析（PCA；${r.n} 位所有指標皆有值者，${r.keys.length} 項指標${logWord.value}標準化）：PC1 與 PC2 分別解釋 ${r.explained[0].toFixed(1)}% 與 ${r.explained[1].toFixed(1)}% 的變異。`
+    let s = `主成分分析（PCA；${r.n} ${props.paired ? '筆（受試者 × 時間點）' : '位'}所有指標皆有值者，${r.keys.length} 項指標${logWord.value}標準化）：PC1 與 PC2 分別解釋 ${r.explained[0].toFixed(1)}% 與 ${r.explained[1].toFixed(1)}% 的變異。`
     s += `PC1 主要由 ${desc(0)} 組成；PC2 主要反映 ${desc(1)}。`
     if (r.explained[0] + r.explained[1] < 50) s += `前兩個主成分合計僅 ${(r.explained[0] + r.explained[1]).toFixed(1)}%，表示指標之間沒有單一主導的共同變化方向。`
-    const t1 = groupTest(G.map((g) => r.scores.filter((p) => p.group === g.name).map((p) => p.x)))
-    const t2 = groupTest(G.map((g) => r.scores.filter((p) => p.group === g.name).map((p) => p.y)))
+    const sc = new Map(r.scores.map((p) => [p.id, p]))
+    const t1 = testOf((x) => sc.get(x.id)?.x ?? null)
+    const t2 = testOf((x) => sc.get(x.id)?.y ?? null)
     if (t1 && t2) {
       const sig = [[t1, 'PC1', 'x'], [t2, 'PC2', 'y']].filter(([t]) => t.p < 0.05)
       if (sig.length) {
@@ -336,7 +374,9 @@ const caption = computed(() => {
   if (tab.value === 'scatter') {
     const r = scatterStat.value, a = varOf(sx.value), b = varOf(sy.value)
     if (!r || !a || !b) return ''
-    let s = r.p < 0.05
+    let s = props.paired
+      ? `同一位受試者在各時間點重複出現，因此不合併計算 ${a.label} 與 ${b.label} 的相關，改為分時間點計算（Spearman ρ）。`
+      : r.p < 0.05
       ? `${a.label} 與 ${b.label} 呈${corrStrength(r.rho)}${r.rho > 0 ? '正' : '負'}相關（Spearman ρ = ${rhoText(r.rho)}，${pText(r.p)}，n = ${r.n}）：${a.label} 越高的人，${b.label} 往往越${r.rho > 0 ? '高' : '低'}` +
         (props.meaning(sx.value)?.hi && props.meaning(sy.value) ? `，也就是${L(props.meaning(sx.value).hi)}的人，${r.rho > 0 ? props.meaning(sy.value).hi : props.meaning(sy.value).lo}` : '') + '。'
       : `${a.label} 與 ${b.label} 沒有顯著相關（Spearman ρ = ${rhoText(r.rho)}，${pText(r.p)}，n = ${r.n}）。`
