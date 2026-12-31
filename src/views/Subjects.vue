@@ -422,7 +422,7 @@ onMounted(() => { load(); loadFormUrl() })
 <style scoped>
 .tabs :deep(.el-tabs__item) { font-size: 16px; }
 .tab-badge { margin-left: 6px; vertical-align: 1px; }
-.muted { color: #898781; font-size: 13px; }
+.muted { color: var(--c-text-light); font-size: 13px; }
 .mb { margin-bottom: 12px; }
 .flag { margin: 2px 4px 2px 0; }
 .tag-edit { vertical-align: middle; }
@@ -437,14 +437,14 @@ onMounted(() => { load(); loadFormUrl() })
 .form-row .el-button-group { margin-left: 0; }
 .note { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
 .reports { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 2px 0; }
-.rep-btn { display: inline-flex; align-items: center; border: 1px solid #a0cfff; background: #ecf5ff; border-radius: 4px; font-size: 12px; overflow: hidden; }
-.rep-btn a { color: #409eff; text-decoration: none; padding: 2px 6px 2px 8px; }
-.rep-btn a:hover { background: #d9ecff; }
-.rep-btn button { border: none; border-left: 1px solid #a0cfff; background: transparent; color: #909399; cursor: pointer; padding: 3px 4px; display: inline-flex; }
-.rep-btn button:hover { background: #fef0f0; color: #f56c6c; }
+.rep-btn { display: inline-flex; align-items: center; border: 1px solid #bbcaf3; background: var(--c-accent-soft); border-radius: 4px; font-size: 12px; overflow: hidden; }
+.rep-btn a { color: var(--c-accent); text-decoration: none; padding: 2px 6px 2px 8px; }
+.rep-btn a:hover { background: #d2dcf7; }
+.rep-btn button { border: none; border-left: 1px solid #bbcaf3; background: transparent; color: #909399; cursor: pointer; padding: 3px 4px; display: inline-flex; }
+.rep-btn button:hover { background: #fef0f0; color: var(--c-danger); }
 .rep-line { display: inline-flex; align-items: center; gap: 4px; }
-.rep-add { border: none; background: transparent; color: #409eff; cursor: pointer; padding: 2px; display: inline-flex; border-radius: 4px; opacity: 0; transition: opacity 0.12s; }
-.rep-add:hover { background: #ecf5ff; }
+.rep-add { border: none; background: transparent; color: var(--c-accent); cursor: pointer; padding: 2px; display: inline-flex; border-radius: 4px; opacity: 0; transition: opacity 0.12s; }
+.rep-add:hover { background: var(--c-accent-soft); }
 :deep(.el-table__row:hover) .rep-add, .rep-add:focus-visible { opacity: 1; }
 .pv-group { padding: 10px 0; border-bottom: 1px solid #ebeef5; }
 .pv-group:last-of-type { border-bottom: none; }

@@ -52,6 +52,8 @@
         </div>
       </div>
 
+      <MissingPanel :items="missing.items" :rows="missing.rows" :note="`${tp} 共 ${list.length} 位受試者（Excel 任一工作表出現過的編號）；缺 ICOPE＝沒有 ICOPE 篩檢結果，缺 APOE＝沒有基因型，缺抽血＝沒有任何一項血液生物標記。各項分析只用有該項資料的人。`" />
+
       <!-- ================= 1. 樣本概況 ================= -->
       <section id="sa-overview" class="section">
         <div class="section-header">
@@ -383,6 +385,7 @@ import BoxSwarm from '@/components/report/BoxSwarm.vue'
 import CorrHeatmap from '@/components/report/CorrHeatmap.vue'
 import CrossHeatmap from '@/components/report/CrossHeatmap.vue'
 import FigCaption from '@/components/report/FigCaption.vue'
+import MissingPanel from '@/components/report/MissingPanel.vue'
 import AcademicFigures from '@/components/report/AcademicFigures.vue'
 import { api } from '@/api'
 import { saveBlob } from '@/lib/download'
@@ -496,6 +499,15 @@ const withBlood = computed(() => list.value.filter((s) => Object.keys(s.bm || {}
 const icopePos = computed(() => withIcope.value.filter((s) => s.nPos > 0))
 const icopeNeg = computed(() => withIcope.value.filter((s) => s.nPos === 0))
 const noGenoIds = computed(() => list.value.filter((s) => !s.genotype).map((s) => s.id))
+// 缺失說明：誰沒有 ICOPE、APOE、抽血
+const missing = computed(() => {
+  const checks = [['ICOPE', (s) => !(s.icope && s.nPos != null)], ['APOE', (s) => !s.genotype], ['抽血', (s) => !Object.keys(s.bm || {}).length]]
+  const N = list.value.length
+  return {
+    items: checks.map(([label, miss]) => ({ label, of: N, ids: list.value.filter(miss).map((s) => s.id) })),
+    rows: list.value.map((s) => ({ id: s.id, missing: checks.filter(([, miss]) => miss(s)).map(([l]) => l) })).filter((r) => r.missing.length)
+  }
+})
 const byApoe = computed(() => Object.fromEntries(APOE_GROUPS.map((g) => [g, withGeno.value.filter((s) => apoeGroup(s.genotype) === g)])))
 
 const mk = (key) => markers.value.find((m) => m.key === key)
@@ -841,6 +853,8 @@ async function downloadExcel() {
       add('腕動儀x血液相關', xcSheet(), [14, 12, 6, 12, 10, 12, 12, 14, 12, 16])
       for (const c of wCmps.value) add(`腕動儀_${c.file}`.slice(0, 31), cmpSheet(c.rows, c.a, c.b, '腕動儀指標'))
     }
+    add('缺失說明', [['項目', '缺失人數', '應有人數', '缺失的受試者'], ...missing.value.items.map((it) => [it.label, it.ids.length, it.of, it.ids.join('、')]),
+      [], ['編號', '缺失項目'], ...missing.value.rows.map((r) => [r.id, r.missing.map((m) => `${m} 缺失`).join('、')])], [12, 10, 10, 90])
     const cap = captions.value
     add('圖說', [['圖表', '圖說'],
       ['ICOPE 各領域陽性率', cap.icope || ''], ['APOE 基因型分布', cap.apoe || ''],

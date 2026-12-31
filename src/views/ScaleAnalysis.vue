@@ -50,6 +50,7 @@
         <strong>缺失資料的處理：</strong>AD 評估 2 次（Baseline、T1-E），LLD 評估 3 次（Baseline、T1-4W、T1-E）。每次比較只用該時間點有分數的人；只評過一次者只納入 Baseline 的比較，完全沒有分數者不納入。
         <template v-if="notes.length">{{ notes.join('；') }}。</template>
       </div>
+      <MissingPanel :items="missing.items" :rows="missing.rows" note="應有的評估：AD 為 PSQI、NPI-Q 各 2 次（Baseline、T1-E）；LLD 為 PSQI、HAMD 各 3 次（Baseline、T1-4W、T1-E）。受試者名單為該組任一量表工作表出現過的編號；該時間點沒有總分即視為缺失（補測、換腕動儀等非標準時間點不計）。" />
       <div v-if="mismatch.length" class="callout warn">
         <strong>資料提醒：</strong>{{ mismatch.length }} 筆總分與分項加總不一致（{{ mismatch.slice(0, 4).map((m) => `${m.sheet} ${m.id} ${m.time}：Excel ${m.excel}、加總 ${m.calc}`).join('；') }}），分析沿用 Excel 的總分，請確認。
       </div>
@@ -371,6 +372,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import AcademicFigures from '@/components/report/AcademicFigures.vue'
 import BoxSwarm from '@/components/report/BoxSwarm.vue'
 import FigCaption from '@/components/report/FigCaption.vue'
+import MissingPanel from '@/components/report/MissingPanel.vue'
 import ForestPlot from '@/components/report/ForestPlot.vue'
 import PairedSlope from '@/components/report/PairedSlope.vue'
 import PrevalenceBars from '@/components/report/PrevalenceBars.vue'
@@ -701,6 +703,27 @@ const notes = computed(() => {
   }
   return out
 })
+// 缺失說明：AD 應有 PSQI、NPI-Q 的 Baseline、T1-E；LLD 應有 PSQI、HAMD 的 Baseline、T1-4W、T1-E
+const missing = computed(() => {
+  const plan = [
+    ['AD', [['PSQI', 'psqi', pA.value], ['NPI-Q', 'npiq', npi.value]], ['baseline', 'T1-E']],
+    ['LLD', [['PSQI', 'psqi', pL.value], ['HAMD', 'hamd', hd.value]], S.TIMES]
+  ]
+  const items = []
+  const rows = []
+  for (const [g, scales, times] of plan) {
+    const present = scales.filter(([, sc]) => sheetOf(g, sc))
+    if (!present.length) continue
+    const ids = [...new Set(present.flatMap(([, sc]) => sheetOf(g, sc).rows.map((r) => r.id)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+    const has = (ser, id, t) => !!ser.subjects.find((x) => x.id === id)?.t[t]
+    for (const [name, , ser] of present) for (const t of times) items.push({ label: `${g} ${name} ${T_NAME[t]}`, of: ids.length, ids: ids.filter((id) => !has(ser, id, t)) })
+    for (const id of ids) {
+      const m = present.flatMap(([name, , ser]) => times.filter((t) => !has(ser, id, t)).map((t) => `${name} ${T_NAME[t]}`))
+      if (m.length) rows.push({ id, missing: m })
+    }
+  }
+  return { items, rows }
+})
 const mismatch = computed(() => (data.value?.sheets || []).flatMap((s) => S.checkTotals(s).map((m) => ({ ...m, sheet: s.name }))))
 
 // ---------- 圖說 ----------
@@ -904,6 +927,8 @@ async function downloadExcel() {
     ], [34, 120])
     const clean = S.buildScaleWorkbook(XLSX, data.value)
     clean.SheetNames.forEach((n) => XLSX.utils.book_append_sheet(wb, clean.Sheets[n], `資料_${n}`.slice(0, 31)))
+    add('缺失說明', [['項目', '缺失人數', '應有人數', '缺失的受試者'], ...missing.value.items.map((it) => [it.label, it.ids.length, it.of, it.ids.join('、')]),
+      [], ['編號', '缺失項目'], ...missing.value.rows.map((r) => [r.id, r.missing.map((m) => `${m} 缺失`).join('、')])], [20, 10, 10, 90])
     if (mismatch.value.length) add('資料檢查', [['工作表', '編號', '時間點', '項目', 'Excel 總分', '分項加總'], ...mismatch.value.map((m) => [m.sheet, m.id, m.time, m.what, m.excel, m.calc])])
     const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
     const d = new Date()

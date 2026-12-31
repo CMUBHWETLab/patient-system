@@ -367,18 +367,18 @@ onMounted(() => { load(); loadChoices() })
 </script>
 
 <style scoped>
-.brand-hint { display: flex; align-items: center; gap: 6px; margin: -4px 0 10px; padding: 6px 12px; border-radius: 6px; background: #ecf5ff; color: #2b5d9b; font-size: 13px; }
+.brand-hint { display: flex; align-items: center; gap: 6px; margin: -4px 0 10px; padding: 6px 12px; border-radius: 6px; background: var(--c-accent-soft); color: #2b5d9b; font-size: 13px; }
 .brand-hint.miss { background: #fdf6ec; color: #8a5a00; }
-.muted { color: #898781; font-size: 13px; }
+.muted { color: var(--c-text-light); font-size: 13px; }
 .med-count { font-size: 12px; color: #52514e; white-space: nowrap; }
 .med { margin: 2px 4px 2px 0; cursor: pointer; }
-.med:hover { border-color: #2a78d6; color: #2a78d6; }
+.med:hover { border-color: var(--c-accent); color: var(--c-accent); }
 .med.has { border-color: #95d475; }
 .pic { margin-right: 3px; vertical-align: -2px; color: #529b2e; }
-.med.hit { border-color: #2a78d6; color: #2a78d6; background: #eaf2fc; }
+.med.hit { border-color: var(--c-accent); color: var(--c-accent); background: var(--c-accent-soft); }
 .med-list { width: 100%; }
 .med-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.med-no { width: 22px; text-align: right; color: #898781; font-size: 13px; }
+.med-no { width: 22px; text-align: right; color: var(--c-text-light); font-size: 13px; }
 .med-input { flex: 1; }
 .med-actions { display: flex; align-items: center; gap: 10px; }
 .bulk { margin-top: 8px; }

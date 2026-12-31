@@ -5,7 +5,7 @@
       <div class="clock">
         <span class="date">{{ isoToRoc(nowDate) }}（{{ weekdayOf(nowDate) }}）</span>
         <span class="time num">{{ nowTime }}</span>
-        <el-tag effect="dark" round>目前時段：{{ nowSession }}</el-tag>
+        <el-tag effect="light">目前時段：{{ nowSession }}</el-tag>
       </div>
       <div class="viewing">
         <span class="muted">檢視日期</span>
@@ -651,7 +651,7 @@ onBeforeUnmount(() => clearInterval(timer))
 .viewing { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .list-dates { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; margin-top: 10px; }
 .date-chip { font-weight: 500; }
-.muted { color: #898781; font-size: 13px; }
+.muted { color: var(--c-text-light); font-size: 13px; }
 .tabs { margin-top: 8px; }
 .tabs :deep(.el-tabs__item) { font-size: 16px; }
 .tab-badge { margin-left: 6px; vertical-align: 1px; }
@@ -668,7 +668,7 @@ onBeforeUnmount(() => clearInterval(timer))
 :deep(.el-table__body td.el-table__cell) { transition: none; }
 .note { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
 .status-select { width: 96px; }
-.st-已報到 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #409eff inset; }
-.st-已看診 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #67c23a inset; }
-.st-未報到 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px #f56c6c inset; }
+.st-已報到 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px var(--c-accent) inset; }
+.st-已看診 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px var(--c-ok) inset; }
+.st-未報到 :deep(.el-select__wrapper) { box-shadow: 0 0 0 1px var(--c-danger) inset; }
 </style>
