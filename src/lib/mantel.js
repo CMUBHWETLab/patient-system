@@ -36,6 +36,20 @@ export function distMatrix(rows) {
   return d
 }
 
+/** rows：每位受試者一列 0/1（有／沒有）→ Jaccard 距離 1 − |A∩B| / |A∪B|（兩人都全為 0 時距離 0）；用於用藥組成等有無資料 */
+export function jaccardMatrix(rows) {
+  const n = rows.length
+  const d = new Float64Array(n * n)
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      let inter = 0, uni = 0
+      for (let c = 0; c < rows[i].length; c++) { const a = rows[i][c] > 0, b = rows[j][c] > 0; if (a && b) inter++; if (a || b) uni++ }
+      d[i * n + j] = d[j * n + i] = uni ? 1 - inter / uni : 0
+    }
+  }
+  return d
+}
+
 /** 兩個 n×n 距離矩陣的 Mantel r 與置換 p */
 export function mantel(dA, dB, n, perms = 999, seed = 20240101) {
   const m = (n * (n - 1)) / 2
@@ -77,7 +91,8 @@ export function mantel(dA, dB, n, perms = 999, seed = 20240101) {
 
 /**
  * 每個「變項組」× 每個單一變項做 Mantel 檢定（只用該組變項與該變項都有值的受試者，n < 8 不計）
- * subjects：任意物件；sets：[{ key, label, get: [s => 數值, ...] }]；targets：[{ key, label, get: s => 數值 }]
+ * subjects：任意物件；sets：[{ key, label, get: [s => 數值, ...], dist?: 'jaccard' }]（jaccard：get 回傳 0/1）；targets：[{ key, label, get: s => 數值 }]
+ * set.filter(s)（選填）：只用符合的受試者（例如只用某一組）
  * 回傳 [{ set, target, r, p, n }]
  */
 export function mantelLinks(subjects, sets, targets, perms = 999) {
@@ -87,6 +102,7 @@ export function mantelLinks(subjects, sets, targets, perms = 999) {
       const rows = []
       const ys = []
       for (const s of subjects) {
+        if (st.filter && !st.filter(s)) continue
         const x = st.get.map((g) => g(s))
         const y = tg.get(s)
         if (y == null || !Number.isFinite(y) || x.some((v) => v == null || !Number.isFinite(v))) continue
@@ -94,7 +110,7 @@ export function mantelLinks(subjects, sets, targets, perms = 999) {
         ys.push([y])
       }
       if (rows.length < 8) { out.push({ set: st, target: tg, r: null, p: null, n: rows.length }); continue }
-      const res = mantel(distMatrix(rows), distMatrix(ys), rows.length, perms)
+      const res = mantel(st.dist === 'jaccard' ? jaccardMatrix(rows) : distMatrix(rows), distMatrix(ys), rows.length, perms)
       out.push({ set: st, target: tg, r: res?.r ?? null, p: res?.p ?? null, n: rows.length })
     }
   }

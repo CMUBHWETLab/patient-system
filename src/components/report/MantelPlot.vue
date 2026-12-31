@@ -70,11 +70,11 @@ const props = defineProps({
 })
 const SANS = '-apple-system, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif'
 const MONO = 'ui-monospace, Consolas, Menlo, monospace'
-const C = 30
+const C = computed(() => (props.labels.length > 15 ? 25 : 30))
 const OX = 210, OY = 96
 const n = computed(() => props.labels.length)
-const W = computed(() => OX + n.value * C + 110)
-const H = computed(() => OY + n.value * C + 96)
+const W = computed(() => OX + n.value * C.value + 110)
+const H = computed(() => OY + n.value * C.value + 96)
 const svg = ref()
 defineExpose({ svg })
 
@@ -100,14 +100,14 @@ const rWidth = (r) => (r >= 0.4 ? 4.4 : r >= 0.2 ? 2.6 : 1)
 // 節點放在左下方的空白三角區，由上而下平均分布
 const nodePos = computed(() => {
   const k = props.nodes.length
-  const top = OY + n.value * C * 0.42, bottom = OY + n.value * C - 8
+  const top = OY + n.value * C.value * 0.42, bottom = OY + n.value * C.value - 8
   return props.nodes.map((nd, i) => ({ ...nd, x: OX - 30, y: k === 1 ? (top + bottom) / 2 : top + ((bottom - top) * i) / (k - 1) }))
 })
 const drawn = computed(() => {
   const pos = Object.fromEntries(nodePos.value.map((p) => [p.key, p]))
   const out = props.links.filter((l) => l.r != null && pos[l.node]).map((l) => {
     const s = pos[l.node]
-    const tx = OX + l.target * C, ty = OY + l.target * C + C / 2
+    const tx = OX + l.target * C.value, ty = OY + l.target * C.value + C.value / 2
     const c1x = s.x + (tx - s.x) * 0.45, c1y = s.y, c2x = tx - 24, c2y = ty
     const at = (t) => { const u = 1 - t; return [u ** 3 * s.x + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t ** 3 * tx, u ** 3 * s.y + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t ** 3 * ty] }
     const sig = l.p < 0.05

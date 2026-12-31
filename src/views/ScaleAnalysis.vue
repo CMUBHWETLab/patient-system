@@ -386,6 +386,27 @@
           <FigCaption :text="cap.spag" />
         </div>
       </section>
+
+      <!-- ================= 5. Mantel ================= -->
+      <section v-if="mtOpts.length" id="sc-mantel" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">5</span>Mantel 相關性檢定</h2>
+            <p class="section-desc">依受試者編號對應首頁的腕動儀（第 1 次量測）與「受試者用藥清單」，檢定哪些面向與 baseline 量表分項有關</p>
+          </div>
+          <div class="seg-control">
+            <button v-for="g in mtOpts" :key="g" class="seg-btn" :class="{ active: mtGroupCur === g }" @click="mtGroup = g">{{ g }}</button>
+          </div>
+        </div>
+        <div v-if="mtLoading" v-loading="true" class="card empty" />
+        <div v-else-if="!mtSets.length" class="callout">
+          {{ mtGroupCur }} 的受試者沒有可對應的腕動儀或用藥資料（每個面向至少需要 8 位）。請先在首頁上傳腕動儀資料、在「受試者用藥清單」匯入用藥，編號需與量表相同。
+        </div>
+        <MantelCard v-else :title="`${mtGroupCur}：腕動儀／用藥 × baseline 量表分項`"
+          :sub="`右上三角：量表分項之間的 Spearman ρ（n = ${mtSubjects.length}）；左側節點為腕動儀四大面向與用藥，線色＝Mantel p、粗細＝Mantel r`"
+          :file="`量表_${mtGroupCur}`" :subjects="mtSubjects" :sets="mtSets" :targets="mtTargets" node-name="面向" target-name="量表分項"
+          :population="`${mtGroupCur} 受試者`" />
+      </section>
     </template>
   </div>
 </template>
@@ -402,6 +423,8 @@ import MissingPanel from '@/components/report/MissingPanel.vue'
 import ForestPlot from '@/components/report/ForestPlot.vue'
 import PairedSlope from '@/components/report/PairedSlope.vue'
 import SpaghettiPlot from '@/components/report/SpaghettiPlot.vue'
+import MantelCard from '@/components/report/MantelCard.vue'
+import { clinicalSets, groupOfKey, loadLinked, medsByKey, scaleBaselineByKey, watchByKey, watchDomainSets, wearMinSetting } from '@/lib/linked'
 import PrevalenceBars from '@/components/report/PrevalenceBars.vue'
 import StackedBar100 from '@/components/report/StackedBar100.vue'
 import TrajectoryChart from '@/components/report/TrajectoryChart.vue'
@@ -416,7 +439,7 @@ import '@/styles/report.css'
 
 const { GROUP_COLOR, TIME_COLOR } = S
 const KEY = 'scale_data'
-const SECTIONS = [['sc-psqi', '1. PSQI：AD vs LLD'], ['sc-npi', '2. NPI-Q：AD'], ['sc-hamd', '3. HAMD：LLD'], ['sc-spag', '4. 個別軌跡']]
+const SECTIONS = [['sc-psqi', '1. PSQI：AD vs LLD'], ['sc-npi', '2. NPI-Q：AD'], ['sc-hamd', '3. HAMD：LLD'], ['sc-spag', '4. 個別軌跡'], ['sc-mantel', '5. Mantel']]
 
 const loading = ref(true)
 const parsing = ref(false)
@@ -448,6 +471,30 @@ async function load() {
   }
 }
 onMounted(load)
+
+// ---------- 5. Mantel：腕動儀四大面向／用藥 × baseline 量表分項 ----------
+const mtLinked = ref({ watch: [], meds: [] })
+const mtLoading = ref(true)
+loadLinked(['watch', 'meds']).then((v) => { mtLinked.value = v }).finally(() => { mtLoading.value = false })
+const mtBase = computed(() => scaleBaselineByKey(data.value))
+const mtOpts = computed(() => ['AD', 'LLD'].filter((g) => [...mtBase.value.keys()].some((k) => groupOfKey(k) === g)))
+const mtGroup = ref('AD')
+const mtGroupCur = computed(() => (mtOpts.value.includes(mtGroup.value) ? mtGroup.value : mtOpts.value[0]))
+const mtSubjects = computed(() => {
+  const w = watchByKey(mtLinked.value.watch, 1, wearMinSetting()), md = medsByKey(mtLinked.value.meds)
+  const out = []
+  for (const [k, sc] of mtBase.value) {
+    if (groupOfKey(k) !== mtGroupCur.value || !sc.psqi) continue
+    out.push({ key: k, sc, w: w.get(k)?.values || null, med: md.get(k) || null })
+  }
+  return out
+})
+const mtSets = computed(() => [...watchDomainSets(mtSubjects.value), ...clinicalSets(mtSubjects.value, { scales: [], meds: true, burden: true })])
+const mtTargets = computed(() => {
+  const second = mtGroupCur.value === 'AD' ? S.NPI_SUB_VARS.map((v) => ({ v, k: 'npi' })) : S.HAMD_FACTOR_VARS.map((v) => ({ v, k: 'hamd' }))
+  return [...S.PSQI_VARS.slice(1).map((v) => ({ v, k: 'psqi' })), ...second]
+    .map(({ v, k }) => ({ key: `${k}_${v.key}`, label: k === 'psqi' ? v.label : `${k === 'npi' ? 'NPI ' : ''}${v.label}`, get: (x) => (x.sc[k] ? v.get(x.sc[k]) : null) }))
+})
 
 async function onPick(f) {
   parsing.value = true

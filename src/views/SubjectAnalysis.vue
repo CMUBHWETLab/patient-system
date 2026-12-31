@@ -410,6 +410,41 @@
           </div>
         </template>
       </section>
+
+      <!-- ================= 8. 個別軌跡 ================= -->
+      <section id="sa-spag" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">8</span>個別軌跡（Spaghetti plot）</h2>
+            <p class="section-desc">每條線是一位受試者在各時間點（{{ tpList.join('、') }}）的生物標記數值，可依 ICOPE 或 APOE 上色，粗線為各組中位數</p>
+          </div>
+          <div v-if="tpList.length > 1" class="seg-control">
+            <button v-for="g in SPAG_GROUPINGS" :key="g.id" class="seg-btn" :class="{ active: spGroup === g.id }" @click="spGroup = g.id">{{ g.label }}</button>
+          </div>
+        </div>
+        <div v-if="tpList.length < 2" class="callout">
+          目前只有 {{ tpList[0] || 'P1' }} 一個時間點，還畫不出個別軌跡。上傳含 P2（或更多時間點）的深耕資料後會自動顯示：每位受試者一條線，可看出誰上升、誰下降。
+        </div>
+        <div v-else class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">{{ labelOf(spMarker) }} 個別軌跡</h3>
+              <p class="card-sub">n = {{ spSubjects.length }}（至少兩個時間點有數值 {{ spSubjects.filter((x) => x.pts.length > 1).length }} 位）</p>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center">
+              <el-select v-model="spMarker" size="small" style="width: 170px">
+                <el-option v-for="m in markers" :key="m.key" :label="m.label" :value="m.key" />
+              </el-select>
+              <button class="png" @click="exportPng(spRef?.svg, `個別軌跡_${labelOf(spMarker)}`)">PNG</button>
+            </div>
+          </div>
+          <div class="svg-box">
+            <SpaghettiPlot ref="spRef" :subjects="spSubjects" :refs="spRefs" :label="labelOf(spMarker)" :unit="unitOf(spMarker)" :digits="digitsOf(spMarker)"
+              better="" :zero="false" ordinal x-label="時間點" :groups="spGroupsCur" :legend-title="spGroupDef.label" />
+          </div>
+          <FigCaption :text="spCaption" />
+        </div>
+      </section>
     </template>
   </div>
 </template>
@@ -425,6 +460,8 @@ import CrossHeatmap from '@/components/report/CrossHeatmap.vue'
 import FigCaption from '@/components/report/FigCaption.vue'
 import MissingPanel from '@/components/report/MissingPanel.vue'
 import MantelPlot from '@/components/report/MantelPlot.vue'
+import SpaghettiPlot from '@/components/report/SpaghettiPlot.vue'
+import { spaghettiCaption } from '@/lib/spaghetti'
 import { mantelLinks } from '@/lib/mantel'
 import AcademicFigures from '@/components/report/AcademicFigures.vue'
 import { api } from '@/api'
@@ -439,7 +476,7 @@ import {
 import '@/styles/report.css'
 
 const KEY = 'cohort_data'
-const SECTIONS = [['sa-overview', '1. 樣本概況'], ['sa-desc', '2. 描述統計'], ['sa-icope', '3. ICOPE 比較'], ['sa-apoe', '4. APOE'], ['sa-corr', '5. 相關'], ['sa-adv', '6. 進階圖表'], ['sa-watch', '7. 腕動儀']]
+const SECTIONS = [['sa-overview', '1. 樣本概況'], ['sa-desc', '2. 描述統計'], ['sa-icope', '3. ICOPE 比較'], ['sa-apoe', '4. APOE'], ['sa-corr', '5. 相關'], ['sa-adv', '6. 進階圖表'], ['sa-watch', '7. 腕動儀'], ['sa-spag', '8. 個別軌跡']]
 const APOE_COLOR = { 'ε2 carrier': '#0891b2', 'ε3/ε3': '#64748b', 'ε4 carrier': '#d97706' }
 const ICOPE_COLOR = { pos: '#dc2626', neg: '#4f46e5' }
 const BAR_W = 470
@@ -457,6 +494,38 @@ const heatRef = ref()
 const xHeatRef = ref()
 const wBoxRef = ref()
 const mantelRef = ref()
+const spRef = ref()
+
+// ---------- 8. 個別軌跡：各時間點的生物標記（需要兩個以上時間點） ----------
+const SPAG_GROUPINGS = [
+  { id: 'none', label: '不分組', groups: [], of: () => null },
+  { id: 'icope', label: 'ICOPE', groups: [{ name: '陽性', color: '#dc2626' }, { name: '陰性', color: '#4f46e5' }], of: (s) => (s.nPos == null ? null : s.nPos > 0 ? '陽性' : '陰性') },
+  { id: 'apoe', label: 'APOE', groups: [{ name: 'ε2 carrier', color: '#0891b2' }, { name: 'ε3/ε3', color: '#64748b' }, { name: 'ε4 carrier', color: '#d97706' }], of: (s) => (s.genotype ? apoeGroup(s.genotype) : null) }
+]
+const spGroup = ref('none')
+const spMarker = ref('')
+const spGroupDef = computed(() => SPAG_GROUPINGS.find((g) => g.id === spGroup.value))
+const spRefs = computed(() => tpList.value.map((t, i) => ({ label: t, day: i })))
+const spSubjects = computed(() => {
+  const by = new Map()
+  tpList.value.forEach((t, i) => {
+    for (const s of data.value?.timepoints?.[t] || []) {
+      const o = by.get(s.id) || { id: s.id, first: s, pts: [] }
+      const v = s.bm?.[spMarker.value]
+      if (v != null && Number.isFinite(v)) o.pts.push({ day: i, time: t, v })
+      by.set(s.id, o)
+    }
+  })
+  const def = spGroupDef.value
+  return [...by.values()].filter((o) => o.pts.length).map((o) => ({ id: o.id, group: def.of(o.first), pts: o.pts }))
+    .filter((o) => !def.groups.length || o.group)
+})
+const spGroupsCur = computed(() => spGroupDef.value.groups.filter((g) => spSubjects.value.some((s) => s.group === g.name)))
+const spCaption = computed(() => (tpList.value.length < 2 || !spMarker.value ? '' : spaghettiCaption({
+  label: labelOf(spMarker.value), unit: unitOf(spMarker.value), digits: digitsOf(spMarker.value), better: '',
+  groups: spGroupsCur.value, groupWord: spGroupDef.value.label, refs: spRefs.value, subjects: spSubjects.value, ordinal: true,
+  tail: `x 軸為深耕的時間點（${tpList.value.join('、')}），每條細線為一位受試者，粗線為各時間點中位數；生物標記的上升或下降不預設好壞。`
+})))
 
 const qText = (q) => pText(q).replace(/^p/, 'q')
 
@@ -533,6 +602,7 @@ watch(tpList, (l) => { if (l.length && !l.includes(tp.value)) tp.value = l[0] },
 
 // ---------- 資料 ----------
 const markers = computed(() => data.value?.markers || [])
+watch(markers, (l) => { if (l.length && !l.some((m) => m.key === spMarker.value)) spMarker.value = l[0].key }, { immediate: true })
 const list = computed(() => data.value?.timepoints?.[tp.value] || [])
 const withIcope = computed(() => list.value.filter((s) => s.icope && s.nPos != null))
 const withGeno = computed(() => list.value.filter((s) => s.genotype))

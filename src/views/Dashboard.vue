@@ -478,6 +478,59 @@
         </div>
         <AcademicFigures :vars="advVars" :subjects="advSubjects" :groupings="advGroupings" :meaning="meaningOf" :trivial-pair="sameDomain" file-prefix="腕動儀" :dpi="currentDpi() ?? EXPORT_DPI" />
       </section>
+
+      <!-- ================= 7. Mantel 相關性檢定 ================= -->
+      <section id="sec-mantel" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">7</span>Mantel 相關性檢定</h2>
+            <p class="section-desc">依受試者編號對應「受試者量表分析」（baseline）、「受試者用藥清單」與「受試者指標分析」（P1 抽血）的資料，檢定哪些臨床面向與腕動儀指標有關（每人取第 1 次量測）</p>
+          </div>
+          <div class="seg-control">
+            <button v-for="g in mGroups" :key="g" class="seg-btn" :class="{ active: mGroupCur === g }" @click="mGroup = g">{{ g }}</button>
+          </div>
+        </div>
+        <div v-if="linkLoading" v-loading="true" class="card empty" />
+        <div v-else-if="!mSets.length" class="callout">
+          {{ mGroupCur }} 的受試者沒有可對應的量表、用藥或抽血資料（每個面向至少需要 8 位）。請先在「受試者量表分析」「受試者用藥清單」「受試者指標分析」上傳資料，編號需與這裡相同。
+        </div>
+        <MantelCard v-else title="臨床面向 × 腕動儀指標" :sub="`右上三角：腕動儀指標之間的 Spearman ρ（n = ${mSubjects.length}）；左側節點為可對應的臨床面向，線色＝Mantel p、粗細＝Mantel r`"
+          :file="`腕動儀_${mGroupCur}`" :subjects="mSubjects" :sets="mSets" :targets="mTargets" node-name="臨床面向" target-name="腕動儀指標"
+          :population="`${mGroupCur === '全部' ? '' : mGroupCur + ' '}受試者`" />
+      </section>
+
+      <!-- ================= 8. 個別軌跡 ================= -->
+      <section id="sec-spag" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">8</span>個別軌跡（Spaghetti plot）</h2>
+            <p class="section-desc">有兩次以上量測的受試者，每人一條線（x 軸為實際距第 1 次量測的天數）；依第一次 → 最後一次的變化上色，粗黑線為各次中位數</p>
+          </div>
+          <div class="seg">
+            <div v-if="spOpts.length > 1" class="seg-control">
+              <button v-for="o in spOpts" :key="o" class="seg-btn" :class="{ active: spDsCur === o }" @click="spDs = o">{{ o }}</button>
+            </div>
+            <el-select v-model="spMetric" size="small" filterable style="width: 190px">
+              <el-option v-for="m in METRICS" :key="m.key" :label="m.label" :value="m.key" />
+            </el-select>
+          </div>
+        </div>
+        <div v-if="!spData" class="callout">目前勾選的組別沒有人量測兩次以上（例如前後測），無法畫個別軌跡。</div>
+        <div v-else class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">{{ spDsCur }}：{{ metricByKey[spMetric].label }} 個別軌跡</h3>
+              <p class="card-sub">n = {{ spData.subjects.length }}（量測兩次以上 {{ spData.multi }} 位）；虛線為各次量測的中位天數</p>
+            </div>
+            <button class="png" @click="exportSvg(spRef, `個別軌跡_${spDsCur}_${metricByKey[spMetric].label}`)">PNG</button>
+          </div>
+          <div class="svg-box">
+            <SpaghettiPlot ref="spRef" :subjects="spData.subjects" :refs="spData.refs" :label="metricByKey[spMetric].label" :unit="metricByKey[spMetric].unit"
+              :digits="metricByKey[spMetric].digits" better="" :zero="false" x-label="距第 1 次量測天數" />
+          </div>
+          <FigCaption :text="spCaption" />
+        </div>
+      </section>
     </template>
 
     <!-- 與受試者名單比對：缺少量測的人 -->
@@ -562,6 +615,10 @@ import ForestPlot from '@/components/report/ForestPlot.vue'
 import BoxSwarm from '@/components/report/BoxSwarm.vue'
 import FigCaption from '@/components/report/FigCaption.vue'
 import AcademicFigures from '@/components/report/AcademicFigures.vue'
+import MantelCard from '@/components/report/MantelCard.vue'
+import SpaghettiPlot from '@/components/report/SpaghettiPlot.vue'
+import { clinicalSets, cohortByKey, loadLinked, medsByKey, scaleBaselineByKey } from '@/lib/linked'
+import { spaghettiCaption } from '@/lib/spaghetti'
 import { DOMAIN, corrStrength, meaningList, meaningOf, pText, rhoText, withStat } from '@/lib/watchMeaning'
 import PairedSlope from '@/components/report/PairedSlope.vue'
 import CorrHeatmap from '@/components/report/CorrHeatmap.vue'
@@ -1205,7 +1262,78 @@ async function exportSvg(comp, name) {
 }
 
 // ---------- 區段導覽 ----------
-const SECTIONS = [['sec-overview', '1. 資料概況'], ['sec-group', '2. 組間比較'], ['sec-paired', '3. 前後測'], ['sec-corr', '4. 指標相關'], ['sec-figs', '5. 論文圖表'], ['sec-adv', '6. 進階圖表']]
+const SECTIONS = [['sec-overview', '1. 資料概況'], ['sec-group', '2. 組間比較'], ['sec-paired', '3. 前後測'], ['sec-corr', '4. 指標相關'], ['sec-figs', '5. 論文圖表'], ['sec-adv', '6. 進階圖表'], ['sec-mantel', '7. Mantel'], ['sec-spag', '8. 個別軌跡']]
+// ---------- 7. Mantel：臨床面向（量表／用藥／抽血）× 腕動儀指標 ----------
+const linked = ref({ watch: [], scale: null, cohort: null, meds: [] })
+const linkLoading = ref(true)
+loadLinked(['scale', 'cohort', 'meds']).then((v) => { linked.value = v }).finally(() => { linkLoading.value = false })
+const mGroup = ref('全部')
+const mGroups = computed(() => ['全部', ...shown.value.map((d) => d.name)])
+const mGroupCur = computed(() => (mGroups.value.includes(mGroup.value) ? mGroup.value : '全部'))
+const mSubjects = computed(() => {
+  const sb = scaleBaselineByKey(linked.value.scale), md = medsByKey(linked.value.meds), ch = cohortByKey(linked.value.cohort, 'P1')
+  const out = []
+  for (const ds of shown.value) {
+    if (mGroupCur.value !== '全部' && ds.name !== mGroupCur.value) continue
+    for (const r of bestPerSubject(ds.rows.filter((x) => x.visit === 1))) {
+      const k = subjectKey(r.code)
+      out.push({ key: k, w: r.values, sc: sb.get(k) || {}, med: md.get(k) || null, bm: ch.get(k)?.bm || null })
+    }
+  }
+  return out
+})
+const mSets = computed(() => clinicalSets(mSubjects.value, { markers: linked.value.cohort?.markers || null }))
+const mTargets = computed(() => METRICS.filter((m) => mSubjects.value.some((x) => x.w[m.key] != null)).map((m) => ({ key: m.key, label: m.label, get: (x) => x.w[m.key] ?? null })))
+
+// ---------- 8. 個別軌跡：同一人多次量測 ----------
+const spRef = ref()
+const spDs = ref('')
+const spMetric = ref('SE')
+const multiVisit = (ds) => { const by = {}; for (const r of ds.rows) (by[subjectKey(r.code)] ||= new Set()).add(r.visit); return Object.values(by).some((v) => v.size >= 2) }
+const spOpts = computed(() => shown.value.filter(multiVisit).map((d) => d.name))
+const spDsCur = computed(() => (spOpts.value.includes(spDs.value) ? spDs.value : spOpts.value[0]))
+const medianOf = (a) => { const v = [...a].sort((x, y) => x - y); const n = v.length; return n ? (n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2) : null }
+const spData = computed(() => {
+  const ds = shown.value.find((d) => d.name === spDsCur.value)
+  if (!ds) return null
+  const visits = [...new Set(ds.rows.map((r) => r.visit))].sort((a, b) => a - b)
+  const by = new Map()
+  for (const v of visits) {
+    for (const r of bestPerSubject(ds.rows.filter((x) => x.visit === v))) {
+      const k = subjectKey(r.code)
+      if (!by.has(k)) by.set(k, { id: subjectOf(r.code), rows: {} })
+      by.get(k).rows[v] = r
+    }
+  }
+  // 距第 1 次的天數：用量測開始日期；日期缺漏或順序異常時用該次的中位天數
+  const gapOf = (o, v) => {
+    const a = o.rows[visits[0]]?.start, b = o.rows[v]?.start
+    if (!a || !b) return null
+    const d = Math.round((new Date(b) - new Date(a)) / 864e5)
+    return d > 0 ? d : null
+  }
+  const medDay = Object.fromEntries(visits.map((v, i) => [v, i === 0 ? 0 : Math.round(medianOf([...by.values()].map((o) => gapOf(o, v)).filter((d) => d != null)) ?? 28 * i)]))
+  let filled = 0
+  const subjects = [...by.values()].map((o) => ({
+    id: o.id,
+    pts: visits.filter((v) => o.rows[v] && o.rows[v].values[spMetric.value] != null).map((v, i) => {
+      let day = v === visits[0] ? 0 : gapOf(o, v)
+      if (day == null) { day = medDay[v]; if (v !== visits[0]) filled++ }
+      return { time: `第 ${v} 次`, day, v: o.rows[v].values[spMetric.value] }
+    })
+  })).filter((x) => x.pts.length).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
+  return { subjects, refs: visits.map((v) => ({ label: `第 ${v} 次`, day: medDay[v] })), multi: subjects.filter((x) => x.pts.length > 1).length, filled }
+})
+const spCaption = computed(() => {
+  const d = spData.value
+  if (!d) return ''
+  const m = metricByKey[spMetric.value], mean = meaningOf(spMetric.value)
+  return spaghettiCaption({
+    who: spDsCur.value, label: mean.name, unit: m.unit, digits: m.digits, better: '', refs: d.refs, subjects: d.subjects,
+    tail: `數值上升代表${mean.hi}，下降代表${mean.lo}。${d.filled ? `有 ${d.filled} 筆量測日期缺漏或早於第 1 次，以該次的中位天數代替。` : ''}本圖呈現個別差異，前後是否有顯著變化請見「3. 前後測變化」。`
+  })
+})
+
 const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 const toggleGroup = (name) => {
   selected.value = selected.value.includes(name) ? selected.value.filter((n) => n !== name) : [...selected.value, name]

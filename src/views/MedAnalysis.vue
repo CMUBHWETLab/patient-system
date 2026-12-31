@@ -277,6 +277,48 @@
           <strong>未包含的分析：</strong>原報告第 3–4 節的多項／順序羅吉斯迴歸、負二項迴歸與 Leave-One-Class-Out 去耦合模型需要年齡、性別等共變項並以 R 擬合，這裡不自動計算；上方檢定為描述性的組間比較。
         </div>
       </section>
+
+      <!-- ================= 6. Mantel 相關性檢定 ================= -->
+      <section id="m-sec-mantel" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">6</span>Mantel 相關性檢定</h2>
+            <p class="section-desc">依受試者編號對應首頁的腕動儀資料（第 1 次量測）與「受試者量表分析」的 baseline 總分，檢定「用藥組成越相似的人，腕動儀／量表表現是否也越接近」</p>
+          </div>
+        </div>
+        <div v-if="linkLoading" v-loading="true" class="card empty" />
+        <div v-else-if="!mTargets.length" class="callout">沒有可對應的腕動儀或量表資料。請先到「首頁」上傳配戴 Excel、或到「受試者量表分析」上傳量表 Excel，編號需與用藥清單相同。</div>
+        <MantelCard v-else title="用藥組成 × 腕動儀指標與量表" :sub="`右上三角：腕動儀指標與量表總分之間的 Spearman ρ（n = ${mSubjects.length}）；左側節點為各組的用藥組成（Jaccard）與用藥負荷；線色＝p、粗細＝r`"
+          file="受試者藥物分析" :subjects="mSubjects" :sets="mSets" :targets="mTargets" node-name="用藥面向" target-name="腕動儀／量表指標" population="有用藥紀錄的受試者" />
+      </section>
+
+      <!-- ================= 7. 個別軌跡 ================= -->
+      <section id="m-sec-spag" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">7</span>個別軌跡（Spaghetti plot）：依多重用藥分級</h2>
+            <p class="section-desc">依編號對應「受試者量表分析」的時間序列，每人一條線（x 軸為實際距 baseline 天數），依多重用藥分級上色，每級各畫一條中位數線</p>
+          </div>
+          <div v-if="spOpts.length" class="seg-control">
+            <button v-for="o in spOpts" :key="o.id" class="seg-btn" :class="{ active: spCur?.id === o.id }" @click="spSel = o.id">{{ o.title }}</button>
+          </div>
+        </div>
+        <div v-if="linkLoading" v-loading="true" class="card empty" />
+        <div v-else-if="!spCur" class="callout">沒有可對應的量表時間序列。請先到「受試者量表分析」上傳量表 Excel，編號需與用藥清單相同。</div>
+        <div v-else class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">{{ spCur.title }}：{{ spCur.v.label }} 個別軌跡（依多重用藥分級）</h3>
+              <p class="card-sub">n = {{ spCur.subjects.length }}（同時有用藥紀錄與量表資料）；虛線為各時間點的中位天數</p>
+            </div>
+            <button class="png" @click="exportSvg(spRef, `個別軌跡_${spCur.file}_多重用藥分級`)">PNG</button>
+          </div>
+          <div class="svg-box">
+            <SpaghettiPlot ref="spRef" :subjects="spCur.subjects" :refs="spCur.refs" :label="spCur.v.label" unit="分" :digits="1" :groups="spGroups" legend-title="多重用藥分級" />
+          </div>
+          <FigCaption :text="spCaption" />
+        </div>
+      </section>
     </template>
   </div>
 </template>
@@ -287,6 +329,13 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Download, List } from '@element-plus/icons-vue'
 import BoxSwarm from '@/components/report/BoxSwarm.vue'
+import FigCaption from '@/components/report/FigCaption.vue'
+import MantelCard from '@/components/report/MantelCard.vue'
+import SpaghettiPlot from '@/components/report/SpaghettiPlot.vue'
+import { loadLinked, scaleBaselineByKey, scaleSeriesList, watchByKey, wearMinSetting, clinicalSets } from '@/lib/linked'
+import { spaghettiCaption } from '@/lib/spaghetti'
+import * as S from '@/lib/scales'
+import { METRICS, subjectKey } from '@/lib/watchStats'
 import CorrHeatmap from '@/components/report/CorrHeatmap.vue'
 import PrevalenceBars from '@/components/report/PrevalenceBars.vue'
 import StackedBar100 from '@/components/report/StackedBar100.vue'
@@ -314,7 +363,7 @@ const GROUP_BG = { MOHWB: '#ccfbf1', LLD: '#e0e7ff', AD: '#ffe4e6' }
 const colorOf = (g) => GROUP_COLOR[g] || '#64748b'
 const bgOf = (g) => GROUP_BG[g] || '#f1f5f9'
 
-const SECTIONS = [['m-sec-def', '1. 定義與稽核'], ['m-sec-cohort', '2. 組間比較'], ['m-sec-class', '3. 藥物類別'], ['m-sec-top', '4. 高頻處方'], ['m-sec-explorer', '5. 逐筆檢視']]
+const SECTIONS = [['m-sec-def', '1. 定義與稽核'], ['m-sec-cohort', '2. 組間比較'], ['m-sec-class', '3. 藥物類別'], ['m-sec-top', '4. 高頻處方'], ['m-sec-explorer', '5. 逐筆檢視'], ['m-sec-mantel', '6. Mantel'], ['m-sec-spag', '7. 個別軌跡']]
 const scrollTo = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
 // ---------------- 資料 ----------------
@@ -549,6 +598,67 @@ function currentDpi() {
   if (!Number.isFinite(n) || n < DPI_MIN || n > DPI_MAX) return null
   return Math.round(n)
 }
+// ---------- 6. Mantel：用藥組成 × 腕動儀／量表 ----------
+const linked = ref({ watch: [], scale: null, cohort: null, meds: [] })
+const linkLoading = ref(true)
+loadLinked(['watch', 'scale']).then((v) => { linked.value = v }).finally(() => { linkLoading.value = false })
+const mSubjects = computed(() => {
+  const wm = watchByKey(linked.value.watch, 1, wearMinSetting()), sb = scaleBaselineByKey(linked.value.scale)
+  return allInGroups.value.map((p) => { const k = subjectKey(p.id); return { key: k, group: p.group, med: p, w: wm.get(k)?.values || null, sc: sb.get(k) || {} } })
+    .filter((x) => x.w || Object.keys(x.sc).length)
+})
+const mSets = computed(() => {
+  const comp = clinicalSets(mSubjects.value, { scales: [], meds: true }).find((x) => x.key === 'med')
+  const burden = clinicalSets(mSubjects.value, { scales: [], meds: false, burden: true })
+  const out = []
+  if (comp) {
+    for (const g of GROUP_ORDER) {
+      if (mSubjects.value.filter((x) => x.group === g).length >= 8) out.push({ ...comp, key: `med_${g}`, label: `${g} 用藥組成`, color: colorOf(g), filter: (x) => x.group === g })
+    }
+  }
+  return [...out, ...burden.map((b) => ({ ...b, label: '用藥負荷（全體，3 項）' }))]
+})
+const mTargets = computed(() => {
+  const subs = mSubjects.value
+  const w = METRICS.filter((m) => subs.some((x) => x.w?.[m.key] != null)).map((m) => ({ key: m.key, label: m.label, get: (x) => x.w?.[m.key] ?? null }))
+  const sc = [['psqi', S.PSQI_TOTAL], ['hamd', S.HAMD_TOTAL], ['npi', S.NPI_SEV]].filter(([k]) => subs.filter((x) => x.sc[k]).length >= 8)
+    .map(([k, v]) => ({ key: k, label: v.label.replace(' 嚴重度總分', ' 嚴重度'), get: (x) => (x.sc[k] ? v.get(x.sc[k]) : null) }))
+  return [...w, ...sc]
+})
+
+// ---------- 7. 個別軌跡：量表時間序列，依多重用藥分級上色 ----------
+const spRef = ref()
+const spSel = ref('')
+const spGroups = POLY3.map((p) => ({ name: p.label, color: p.color }))
+const T_NAME = { baseline: 'Baseline', 'T1-4W': 'T1-4W', 'T1-E': 'T1-E' }
+const medOfArr = (a) => { const v = [...a].sort((x, y) => x - y); const n = v.length; return n ? (n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2) : null }
+const spOpts = computed(() => {
+  const medBy = new Map(allInGroups.value.map((p) => [subjectKey(p.id), p]))
+  return scaleSeriesList(linked.value.scale).map((x) => {
+    const times = x.group === 'AD' ? ['baseline', 'T1-E'] : S.TIMES
+    const medDay = Object.fromEntries(times.map((t) => [t, t === 'baseline' ? 0 : Math.round(medOfArr(x.ser.subjects.map((o) => o.day?.[t]).filter((d) => d != null)) ?? 0)]))
+    const subjects = x.ser.subjects.map((o) => {
+      const p = medBy.get(subjectKey(o.id))
+      if (!p) return null
+      return {
+        id: o.id, group: POLY3.find((q) => q.key === p.poly3)?.label,
+        pts: times.filter((t) => o.t[t] && x.v.get(o.t[t]) != null).map((t) => ({ time: T_NAME[t], day: o.day?.[t] ?? medDay[t], v: x.v.get(o.t[t]) }))
+      }
+    }).filter((o) => o && o.pts.length)
+    const name = x.kind === 'psqi' ? 'PSQI' : x.kind === 'npi' ? 'NPI-Q' : 'HAMD'
+    return { id: x.name, title: `${x.group}・${name}`, file: `${x.group}_${name}`, group: x.group, v: x.v, subjects, refs: times.map((t) => ({ label: T_NAME[t], day: medDay[t] })) }
+  }).filter((o) => o.subjects.length)
+})
+const spCur = computed(() => spOpts.value.find((o) => o.id === spSel.value) || spOpts.value[0] || null)
+const spCaption = computed(() => {
+  const c = spCur.value
+  if (!c) return ''
+  return spaghettiCaption({
+    who: c.group, label: c.v.label, unit: '分', digits: 1, better: 'down', groups: spGroups, groupWord: '多重用藥分級（處方品項數）',
+    refs: c.refs, subjects: c.subjects, tail: '分數越高代表症狀越嚴重；本圖用來看不同用藥負荷者的變化是否不同，屬描述性呈現，未調整年齡、病程等共變項。'
+  })
+})
+
 async function exportSvg(comp, name) {
   const dpi = currentDpi()
   if (dpi == null) return ElMessage.error(`解析度請輸入 ${DPI_MIN}～${DPI_MAX} 之間的數字（不填＝ ${EXPORT_DPI} dpi）`)
