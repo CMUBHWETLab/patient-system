@@ -6,6 +6,12 @@ import * as Icons from '@element-plus/icons-vue'
 import App from './App.vue'
 import router from './router'
 import { initAuth } from './lib/auth'
+import '@fontsource/fira-sans/latin-400.css'
+import '@fontsource/fira-sans/latin-500.css'
+import '@fontsource/fira-sans/latin-600.css'
+import '@fontsource/fira-code/latin-400.css'
+import '@fontsource/fira-code/latin-500.css'
+import '@fontsource/fira-code/latin-600.css'
 import './styles.css'
 
 initAuth().then(() => {

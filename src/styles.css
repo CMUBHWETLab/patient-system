@@ -1,35 +1,41 @@
-/* ===== 設計基準：沉穩的臨床研究工具風格（中性灰階 + 單一深藍強調色） ===== */
+/* ===== 設計基準（ui-ux-pro-max --design-system：Minimalism & Swiss Style、Dense/Dashboard） =====
+   色彩：Primary #1E40AF、Background #F8FAFC、Foreground #1E3A8A、Muted #E9EEF6／#475569、Border #DBEAFE、Accent #D97706、Destructive #DC2626
+   字體：Fira Sans（介面文字）＋ Fira Code（數據），中文退回微軟正黑體；字型檔放在本站（@fontsource），不向 Google 載入 */
 :root {
   /* 色彩 token */
-  --c-bg: #f6f7f9;          /* 頁面底色 */
+  --c-bg: #f8fafc;          /* 頁面底色 */
   --c-surface: #ffffff;     /* 卡片、表格 */
-  --c-surface-alt: #f3f4f6; /* 表頭、次要區塊 */
-  --c-border: #e5e7eb;
-  --c-border-strong: #d1d5db;
-  --c-text: #111827;
-  --c-text-muted: #4b5563;  /* 對白底 7.5:1 */
-  --c-text-light: #6b7280;  /* 對白底 4.8:1 */
-  --c-accent: #1d4ed8;
-  --c-accent-hover: #1e40af;
-  --c-accent-soft: #eff4ff;
-  --c-danger: #b91c1c;
-  --c-warn: #b45309;
+  --c-surface-alt: #e9eef6; /* 表頭、次要區塊 */
+  --c-border: #dbeafe;  /* 卡片、面板外框 */
+  --c-rule: #e2e8f0;    /* 表格列線 */
+  --c-border-strong: #cbd5e1;
+  --c-text: #0f172a;
+  --c-heading: #1e3a8a; /* 標題 */
+  --c-text-muted: #475569;  /* 對白底 7.6:1 */
+  --c-text-light: #64748b;  /* 對白底 4.8:1 */
+  --c-accent: #1e40af;
+  --c-accent-hover: #1e3a8a;
+  --c-accent-soft: #eff6ff;
+  --c-highlight: #d97706; /* 強調（框線、色條） */
+  --c-danger: #dc2626;
+  --c-warn: #b45309;     /* 琥珀色文字（#D97706 當文字對比不足，改用較深的 #B45309） */
   --c-ok: #15803d;
   --radius: 6px;
-  --font-sans: "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, -apple-system, sans-serif;
+  --font-sans: "Fira Sans", "Microsoft JhengHei", "Noto Sans TC", "PingFang TC", system-ui, -apple-system, sans-serif;
+  --font-num: "Fira Code", "Microsoft JhengHei", ui-monospace, Consolas, monospace;
 
   /* 舊名稱（相容） */
   --sidebar-bg: var(--c-surface);
   --page-bg: var(--c-bg);
 
   /* Element Plus 主題 */
-  --el-color-primary: #1d4ed8;
-  --el-color-primary-light-3: #6182e4;
-  --el-color-primary-light-5: #8ea7ec;
-  --el-color-primary-light-7: #bbcaf3;
-  --el-color-primary-light-8: #d2dcf7;
-  --el-color-primary-light-9: #e8edfb;
-  --el-color-primary-dark-2: #1e40af;
+  --el-color-primary: #1e40af;
+  --el-color-primary-light-3: #6279c7;
+  --el-color-primary-light-5: #8fa0d7;
+  --el-color-primary-light-7: #bcc6e7;
+  --el-color-primary-light-8: #d2d9ef;
+  --el-color-primary-light-9: #e9ecf7;
+  --el-color-primary-dark-2: #18338c;
   --el-color-success: #15803d;
   --el-color-success-light-3: #5ba677;
   --el-color-success-light-5: #8ac09e;
@@ -42,24 +48,24 @@
   --el-color-warning-light-7: #e9cbb5;
   --el-color-warning-light-8: #f0dcce;
   --el-color-warning-light-9: #f8eee6;
-  --el-color-danger: #b91c1c;
-  --el-color-danger-light-3: #ce6060;
-  --el-color-danger-light-5: #dc8e8e;
-  --el-color-danger-light-7: #eabbbb;
-  --el-color-danger-light-8: #f1d2d2;
-  --el-color-danger-light-9: #f8e8e8;
-  --el-color-error: #b91c1c;
-  --el-text-color-primary: #111827;
-  --el-text-color-regular: #374151;
-  --el-text-color-secondary: #6b7280;
-  --el-border-color: #d1d5db;
-  --el-border-color-light: #e5e7eb;
-  --el-border-color-lighter: #eceef1;
-  --el-fill-color-light: #f3f4f6;
-  --el-bg-color-page: #f6f7f9;
+  --el-color-danger: #dc2626;
+  --el-color-danger-light-3: #e76767;
+  --el-color-danger-light-5: #ee9393;
+  --el-color-danger-light-7: #f5bebe;
+  --el-color-danger-light-8: #f8d4d4;
+  --el-color-danger-light-9: #fce9e9;
+  --el-color-error: #dc2626;
+  --el-text-color-primary: #0f172a;
+  --el-text-color-regular: #334155;
+  --el-text-color-secondary: #64748b;
+  --el-border-color: #cbd5e1;
+  --el-border-color-light: #e2e8f0;
+  --el-border-color-lighter: #e2e8f0;
+  --el-fill-color-light: #f1f5f9;
+  --el-bg-color-page: #f8fafc;
   --el-border-radius-base: 6px;
   --el-font-family: var(--font-sans);
-  --el-box-shadow-light: 0 1px 2px rgba(17, 24, 39, 0.06);
+  --el-box-shadow-light: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 * { box-sizing: border-box; }
@@ -99,7 +105,7 @@ button:focus:not(:focus-visible) { outline: none; }
   flex-wrap: wrap;
   margin-bottom: 16px;
 }
-.page-head h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--c-text); line-height: 1.4; }
+.page-head h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--c-heading); line-height: 1.4; }
 .page-head p { margin: 2px 0 0; font-size: 13.5px; color: var(--c-text-muted); }
 
 .toolbar {
@@ -111,13 +117,16 @@ button:focus:not(:focus-visible) { outline: none; }
 }
 .toolbar .spacer { flex: 1; }
 
-.num { font-variant-numeric: tabular-nums; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
 /* ===== Element Plus 微調：扁平、細框 ===== */
 .el-card { --el-card-border-radius: var(--radius); }
 .el-card.is-always-shadow, .el-card.is-hover-shadow:hover { box-shadow: var(--el-box-shadow-light); }
 .el-table { --el-table-header-bg-color: var(--c-surface-alt); --el-table-header-text-color: var(--c-text-muted); }
 .el-table th.el-table__cell { font-weight: 600; font-size: 13px; }
+.el-table { --el-table-border-color: var(--c-rule); }
+/* 可點擊元素一律顯示手指游標 */
+button:not(:disabled), [role="button"], summary, .el-check-tag { cursor: pointer; }
 .el-button { font-weight: 500; }
 .el-tag { font-weight: 500; }
 .el-dialog { --el-dialog-border-radius: 8px; }

@@ -254,17 +254,23 @@ async function onCommand(cmd) {
 }
 .toggle { cursor: pointer; color: var(--c-text-muted); padding: 6px; box-sizing: content-box; border-radius: 4px; }
 .toggle:hover { background: var(--c-surface-alt); color: var(--c-text); }
+.header .el-breadcrumb { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header :deep(.el-breadcrumb__item) { float: none; display: inline; }
 .header :deep(.el-breadcrumb__inner) { font-weight: 400; }
 .header :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) { color: var(--c-text); font-weight: 500; }
 .spacer { flex: 1; }
 .user { display: flex; align-items: center; gap: 8px; cursor: pointer; outline: none; padding: 4px 6px; border-radius: 6px; color: var(--c-text-muted); font-size: 13.5px; }
 .user:hover { background: var(--c-surface-alt); }
 .user :deep(.el-avatar) { background: #e5e7eb; color: var(--c-text-muted); }
-.main { padding: 24px; }
+/* 黏在上方的區段導覽列不可蓋住鍵盤焦點（WCAG 2.2 Focus Not Obscured） */
+.main { padding: 24px; scroll-padding-top: 72px; }
 .ext-link { text-decoration: none; display: inline-flex; }
 @media (max-width: 768px) {
   .email { display: none; }
   .main { padding: 12px 8px; }
+  .header { gap: 8px; padding: 0 12px; }
+  /* 手機只顯示目前頁名 */
+  .header :deep(.el-breadcrumb__item:not(:last-child)) { display: none; }
   .ext-text { display: none; } /* 手機只顯示圖示 */
 }
 </style>
