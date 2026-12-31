@@ -578,7 +578,7 @@ import '@/styles/report.css'
 
 /** 指標名稱＋單位（el-table 建立欄位時會先用空的 row 呼叫一次，所以要容許 m 是 undefined） */
 const MetricName = (props) =>
-  props.m ? [h('b', props.m.label), props.m.unit ? h('span', { style: 'color:#6b7280' }, `（${props.m.unit}）`) : null] : null
+  props.m ? [h('b', props.m.label), props.m.unit ? h('span', { style: 'color:#64748b' }, `（${props.m.unit}）`) : null] : null
 MetricName.props = ['m']
 
 // 資料組顏色：依加入順序固定一個色槽，篩選時不會換色

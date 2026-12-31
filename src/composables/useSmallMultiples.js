@@ -10,7 +10,7 @@ import { saveBlob } from '@/lib/download'
 echarts.use([LineChart, BoxplotChart, ScatterChart, CustomChart, GridComponent, LegendComponent, TitleComponent, TooltipComponent, GraphicComponent, CanvasRenderer])
 
 /** 圖表配色（與 dataviz 規範一致） */
-export const INK = { primary: '#0b0b0b', secondary: '#52514e', muted: '#898781', grid: '#e1e0d9', axis: '#c3c2b7' }
+export const INK = { primary: '#0b0b0b', secondary: '#475569', muted: '#64748b', grid: '#e1e0d9', axis: '#c3c2b7' }
 
 /** 匯出解析度與尺寸（CSS 像素；1 英吋 = 96 CSS 像素） */
 export const EXPORT_DPI = 500 // 預設解析度（使用者可在畫面上自訂）

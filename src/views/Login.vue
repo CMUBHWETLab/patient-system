@@ -1,13 +1,7 @@
 <template>
   <div class="login-page">
-    <el-card class="login-card" shadow="never">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">患</span>
-        <div>
-          <h1>患者管理系統</h1>
-          <p>請以實驗室帳號登入</p>
-        </div>
-      </div>
+    <el-card class="login-card" shadow="always">
+      <h2>患者管理系統</h2>
       <el-alert v-if="isDemo" type="warning" :closable="false" show-icon class="tip"
         title="示範模式：尚未設定 Supabase，輸入任意帳密即可登入，資料只存在這個瀏覽器。" />
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
@@ -80,17 +74,13 @@ async function submit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--c-bg);
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #312e81 100%);
   padding: 16px;
 }
-.login-card { width: 100%; max-width: 380px; border-color: var(--c-border); }
-.login-card :deep(.el-card__body) { padding: 28px 28px 24px; }
-.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-.brand-mark { flex: none; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--c-accent); color: #fff; font-weight: 600; font-size: 17px; }
-.brand h1 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.35; }
-.brand p { margin: 0; font-size: 13px; color: var(--c-text-light); }
+.login-card { width: 100%; max-width: 380px; }
+h2 { text-align: center; margin: 4px 0 20px; }
 .tip { margin-bottom: 16px; }
 .full { width: 100%; margin-top: 8px; }
 .options { display: flex; justify-content: space-between; margin: -4px 0 4px; }
-.hint { margin: 0 0 4px; font-size: 12px; color: var(--c-text-light); }
+.hint { margin: 0 0 4px; font-size: 12px; color: #64748b; }
 </style>

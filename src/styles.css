@@ -1,71 +1,47 @@
-/* ===== 設計基準（ui-ux-pro-max --design-system：Minimalism & Swiss Style、Dense/Dashboard） =====
-   色彩：Primary #1E40AF、Background #F8FAFC、Foreground #1E3A8A、Muted #E9EEF6／#475569、Border #DBEAFE、Accent #D97706、Destructive #DC2626
-   字體：Fira Sans（介面文字）＋ Fira Code（數據），中文退回微軟正黑體；字型檔放在本站（@fontsource），不向 Google 載入 */
+/* 全站配色：側欄、登入頁與報告頁標題同一組深石板藍，強調色統一為靛藍 #4f46e5（和報告頁圖表一致） */
 :root {
-  /* 色彩 token */
-  --c-bg: #f8fafc;          /* 頁面底色 */
-  --c-surface: #ffffff;     /* 卡片、表格 */
-  --c-surface-alt: #e9eef6; /* 表頭、次要區塊 */
-  --c-border: #dbeafe;  /* 卡片、面板外框 */
-  --c-rule: #e2e8f0;    /* 表格列線 */
-  --c-border-strong: #cbd5e1;
-  --c-text: #0f172a;
-  --c-heading: #1e3a8a; /* 標題 */
-  --c-text-muted: #475569;  /* 對白底 7.6:1 */
-  --c-text-light: #64748b;  /* 對白底 4.8:1 */
-  --c-accent: #1e40af;
-  --c-accent-hover: #1e3a8a;
-  --c-accent-soft: #eff6ff;
-  --c-highlight: #d97706; /* 強調（框線、色條） */
-  --c-danger: #dc2626;
-  --c-warn: #b45309;     /* 琥珀色文字（#D97706 當文字對比不足，改用較深的 #B45309） */
-  --c-ok: #15803d;
-  --radius: 6px;
-  --font-sans: "Fira Sans", "Microsoft JhengHei", "Noto Sans TC", "PingFang TC", system-ui, -apple-system, sans-serif;
-  --font-num: "Fira Code", "Microsoft JhengHei", ui-monospace, Consolas, monospace;
+  --sidebar-bg: #1e293b;
+  --sidebar-active: #0f172a;
+  --page-bg: #f1f5f9;
 
-  /* 舊名稱（相容） */
-  --sidebar-bg: var(--c-surface);
-  --page-bg: var(--c-bg);
-
-  /* Element Plus 主題 */
-  --el-color-primary: #1e40af;
-  --el-color-primary-light-3: #6279c7;
-  --el-color-primary-light-5: #8fa0d7;
-  --el-color-primary-light-7: #bcc6e7;
-  --el-color-primary-light-8: #d2d9ef;
-  --el-color-primary-light-9: #e9ecf7;
-  --el-color-primary-dark-2: #18338c;
-  --el-color-success: #15803d;
-  --el-color-success-light-3: #5ba677;
-  --el-color-success-light-5: #8ac09e;
-  --el-color-success-light-7: #b9d9c5;
-  --el-color-success-light-8: #d0e6d8;
-  --el-color-success-light-9: #e8f2ec;
-  --el-color-warning: #b45309;
-  --el-color-warning-light-3: #cb8753;
-  --el-color-warning-light-5: #daa984;
-  --el-color-warning-light-7: #e9cbb5;
-  --el-color-warning-light-8: #f0dcce;
-  --el-color-warning-light-9: #f8eee6;
+  /* Element Plus 主題色（按鈕、連結、分頁、勾選框等） */
+  --el-color-primary: #4f46e5;
+  --el-color-primary-light-3: #847eed;
+  --el-color-primary-light-5: #a7a2f2;
+  --el-color-primary-light-7: #cac7f8;
+  --el-color-primary-light-8: #dcdafa;
+  --el-color-primary-light-9: #ededfc;
+  --el-color-primary-dark-2: #3f38b7;
+  --el-color-success: #16a34a;
+  --el-color-success-light-3: #5cbe81;
+  --el-color-success-light-5: #8bd1a5;
+  --el-color-success-light-7: #b9e3c9;
+  --el-color-success-light-8: #d0eddb;
+  --el-color-success-light-9: #e8f6ed;
+  --el-color-success-dark-2: #12823b;
+  --el-color-warning: #d97706;
+  --el-color-warning-light-3: #e4a051;
+  --el-color-warning-light-5: #ecbb83;
+  --el-color-warning-light-7: #f4d6b4;
+  --el-color-warning-light-8: #f7e4cd;
+  --el-color-warning-light-9: #fbf1e6;
+  --el-color-warning-dark-2: #ae5f05;
   --el-color-danger: #dc2626;
   --el-color-danger-light-3: #e76767;
   --el-color-danger-light-5: #ee9393;
   --el-color-danger-light-7: #f5bebe;
   --el-color-danger-light-8: #f8d4d4;
   --el-color-danger-light-9: #fce9e9;
+  --el-color-danger-dark-2: #b01e1e;
   --el-color-error: #dc2626;
-  --el-text-color-primary: #0f172a;
+  --el-text-color-primary: #1e293b;
   --el-text-color-regular: #334155;
   --el-text-color-secondary: #64748b;
   --el-border-color: #cbd5e1;
   --el-border-color-light: #e2e8f0;
   --el-border-color-lighter: #e2e8f0;
   --el-fill-color-light: #f1f5f9;
-  --el-bg-color-page: #f8fafc;
-  --el-border-radius-base: 6px;
-  --el-font-family: var(--font-sans);
-  --el-box-shadow-light: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --el-bg-color-page: #f1f5f9;
 }
 
 * { box-sizing: border-box; }
@@ -73,40 +49,16 @@
 html, body, #app {
   margin: 0;
   height: 100%;
-  font-family: var(--font-sans);
-  background: var(--c-bg);
-  color: var(--c-text);
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
+  background: var(--page-bg);
+  color: #1e293b;
 }
 
-/* 鍵盤操作時看得到焦點 */
-:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
-button:focus:not(:focus-visible) { outline: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
-}
-
-/* ===== 一般頁面（名單、清單等） ===== */
 .page-card {
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius);
-  padding: 20px 24px;
+  background: #fff;
+  border-radius: 8px;
+  padding: 20px;
 }
-
-/* 頁首：標題 + 說明 + 右側動作 */
-.page-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 24px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-.page-head h1 { margin: 0; font-size: 20px; font-weight: 600; color: var(--c-heading); line-height: 1.4; }
-.page-head p { margin: 2px 0 0; font-size: 13.5px; color: var(--c-text-muted); }
 
 .toolbar {
   display: flex;
@@ -117,20 +69,7 @@ button:focus:not(:focus-visible) { outline: none; }
 }
 .toolbar .spacer { flex: 1; }
 
-.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-
-/* ===== Element Plus 微調：扁平、細框 ===== */
-.el-card { --el-card-border-radius: var(--radius); }
-.el-card.is-always-shadow, .el-card.is-hover-shadow:hover { box-shadow: var(--el-box-shadow-light); }
-.el-table { --el-table-header-bg-color: var(--c-surface-alt); --el-table-header-text-color: var(--c-text-muted); }
-.el-table th.el-table__cell { font-weight: 600; font-size: 13px; }
-.el-table { --el-table-border-color: var(--c-rule); }
-/* 可點擊元素一律顯示手指游標 */
-button:not(:disabled), [role="button"], summary, .el-check-tag { cursor: pointer; }
-.el-button { font-weight: 500; }
-.el-tag { font-weight: 500; }
-.el-dialog { --el-dialog-border-radius: 8px; }
-.el-dialog__title { font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; }
 
 @media (max-width: 768px) {
   .page-card { padding: 12px; }

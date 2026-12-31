@@ -367,18 +367,18 @@ onMounted(() => { load(); loadChoices() })
 </script>
 
 <style scoped>
-.brand-hint { display: flex; align-items: center; gap: 6px; margin: -4px 0 10px; padding: 6px 12px; border-radius: 6px; background: var(--c-accent-soft); color: #2b5d9b; font-size: 13px; }
-.brand-hint.miss { background: #fdf6ec; color: #8a5a00; }
-.muted { color: var(--c-text-light); font-size: 13px; }
-.med-count { font-size: 12px; color: #52514e; white-space: nowrap; }
+.brand-hint { display: flex; align-items: center; gap: 6px; margin: -4px 0 10px; padding: 6px 12px; border-radius: 6px; background: #ededfc; color: #3730a3; font-size: 13px; }
+.brand-hint.miss { background: #fbf1e6; color: #92400e; }
+.muted { color: #64748b; font-size: 13px; }
+.med-count { font-size: 12px; color: #475569; white-space: nowrap; }
 .med { margin: 2px 4px 2px 0; cursor: pointer; }
-.med:hover { border-color: var(--c-accent); color: var(--c-accent); }
-.med.has { border-color: #95d475; }
-.pic { margin-right: 3px; vertical-align: -2px; color: #529b2e; }
-.med.hit { border-color: var(--c-accent); color: var(--c-accent); background: var(--c-accent-soft); }
+.med:hover { border-color: #4f46e5; color: #4f46e5; }
+.med.has { border-color: #8bd1a5; }
+.pic { margin-right: 3px; vertical-align: -2px; color: #16a34a; }
+.med.hit { border-color: #4f46e5; color: #4f46e5; background: #ededfc; }
 .med-list { width: 100%; }
 .med-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.med-no { width: 22px; text-align: right; color: var(--c-text-light); font-size: 13px; }
+.med-no { width: 22px; text-align: right; color: #64748b; font-size: 13px; }
 .med-input { flex: 1; }
 .med-actions { display: flex; align-items: center; gap: 10px; }
 .bulk { margin-top: 8px; }
@@ -386,6 +386,6 @@ onMounted(() => { load(); loadChoices() })
 .pv-group { padding: 10px 0; border-bottom: 1px solid #ebeef5; }
 .pv-group:last-of-type { border-bottom: none; }
 .note { margin: 4px 0 0 24px; }
-.warns { margin: 6px 0 0 24px; padding: 0; list-style: none; color: #b88230; font-size: 13px; }
+.warns { margin: 6px 0 0 24px; padding: 0; list-style: none; color: #b45309; font-size: 13px; }
 .warns li { display: flex; align-items: center; gap: 4px; }
 </style>

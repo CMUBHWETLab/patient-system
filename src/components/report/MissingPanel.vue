@@ -62,7 +62,7 @@ const shown = computed(() => {
 </script>
 
 <style scoped>
-.miss { border: 1px solid #e2e8f0; border-radius: var(--radius); background: #fff; margin-bottom: 16px; }
+.miss { border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; margin-bottom: 16px; }
 .miss > summary {
   display: flex; align-items: baseline; gap: 12px; padding: 12px 16px; cursor: pointer; list-style: none;
   font-size: 14px; color: #0f172a;

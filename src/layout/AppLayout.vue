@@ -5,12 +5,15 @@
 
     <el-aside :width="asideWidth" class="aside" :class="{ mobile: isMobile, hidden: isMobile && collapsed }">
       <div class="logo">
-        <span class="logo-mark" aria-hidden="true">患</span>
-        <span v-show="!collapsed || isMobile" class="logo-text">患者管理系統</span>
+        <el-icon :size="22"><FirstAidKit /></el-icon>
+        <span v-show="!collapsed || isMobile">患者管理系統</span>
       </div>
       <el-menu
         :default-active="route.path"
         :collapse="collapsed && !isMobile"
+        background-color="#1e293b"
+        text-color="#cbd5e1"
+        active-text-color="#a5b4fc"
         router
         @select="isMobile && (collapsed = true)"
       >
@@ -33,7 +36,6 @@
           <el-menu-item index="/subject-analysis"><el-icon><DataBoard /></el-icon><template #title>受試者指標分析</template></el-menu-item>
           <el-menu-item index="/scale-analysis"><el-icon><Histogram /></el-icon><template #title>受試者量表分析</template></el-menu-item>
         </el-sub-menu>
-        <div class="menu-sep" aria-hidden="true" />
         <el-menu-item index="/temp-files">
           <el-icon><FolderOpened /></el-icon><template #title>資料暫存區</template>
         </el-menu-item>
@@ -51,15 +53,21 @@
         </el-breadcrumb>
         <div class="spacer" />
         <el-tag v-if="isDemo" type="warning" effect="plain" size="small">示範模式</el-tag>
+        <!-- 外部系統：PTMS（另開新分頁） -->
+        <a :href="PTMS_URL" target="_blank" rel="noopener noreferrer" class="ext-link" title="開啟 PTMS（新分頁）">
+          <el-button type="primary" plain size="small" :icon="Monitor">
+            <span class="ext-text">PTMS</span>
+          </el-button>
+        </a>
         <!-- 外部工具：量表計算機（另開新分頁） -->
         <a :href="PSQI_URL" target="_blank" rel="noopener noreferrer" class="ext-link" title="開啟量表計算機（新分頁）">
-          <el-button text size="small" :icon="Link">
+          <el-button type="primary" plain size="small" :icon="Link">
             <span class="ext-text">量表計算</span>
           </el-button>
         </a>
         <!-- 外部連結：實驗室網頁（另開新分頁） -->
         <a :href="LAB_URL" target="_blank" rel="noopener noreferrer" class="ext-link" title="開啟實驗室網頁（新分頁）">
-          <el-button text size="small" :icon="House">
+          <el-button type="primary" plain size="small" :icon="House">
             <span class="ext-text">實驗室網頁</span>
           </el-button>
         </a>
@@ -80,12 +88,6 @@
       </el-header>
 
       <el-main class="main">
-        <div v-if="route.meta.desc" class="page-head">
-          <div>
-            <h1>{{ route.meta.title }}</h1>
-            <p>{{ route.meta.desc }}</p>
-          </div>
-        </div>
         <router-view />
       </el-main>
     </el-container>
@@ -96,9 +98,10 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
-import { EditPen, House, Link, UserFilled } from '@element-plus/icons-vue'
+import { EditPen, House, Link, Monitor, UserFilled } from '@element-plus/icons-vue'
 
 /** 右上角的外部工具連結 */
+const PTMS_URL = 'https://cmuh.cims.tw/wiPtms/index.html'
 const PSQI_URL = 'https://cmubh.github.io/PSQImath/'
 const LAB_URL = 'https://cmubhwetlab.github.io/lab-web/'
 import { auth, displayName, signOut, updateDisplayName } from '@/lib/auth'
@@ -181,12 +184,9 @@ async function onCommand(cmd) {
 <style scoped>
 .layout { height: 100%; }
 .aside {
-  background: var(--c-surface);
-  border-right: 1px solid var(--c-border);
+  background: var(--sidebar-bg);
   transition: width 0.2s;
   overflow-x: hidden;
-  display: flex;
-  flex-direction: column;
 }
 .aside.mobile {
   position: fixed;
@@ -197,80 +197,38 @@ async function onCommand(cmd) {
   transition: transform 0.2s;
 }
 .aside.hidden { transform: translateX(-100%); }
-.mask { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.4); z-index: 15; }
+.mask { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 15; }
+.aside .el-menu { border-right: none; }
 .logo {
   height: 56px;
-  flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 18px;
-  border-bottom: 1px solid var(--c-border);
-  color: var(--c-text);
+  justify-content: center;
+  gap: 8px;
+  color: #fff;
   font-weight: 600;
-  font-size: 15.5px;
+  font-size: 17px;
   white-space: nowrap;
 }
-.logo-mark {
-  flex: none;
-  width: 28px; height: 28px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 6px;
-  background: var(--c-accent);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
-}
-/* 側欄選單：白底、灰字，目前頁面用淺藍底 + 左側色條標示 */
-.aside .el-menu {
-  --el-menu-bg-color: transparent;
-  --el-menu-hover-bg-color: var(--c-surface-alt);
-  --el-menu-text-color: var(--c-text-muted);
-  --el-menu-active-color: var(--c-accent);
-  --el-menu-item-height: 42px;
-  --el-menu-sub-item-height: 40px;
-  --el-menu-item-font-size: 14px;
-  border-right: none;
-  padding: 8px 0;
-  flex: 1;
-  overflow-y: auto;
-}
-.aside :deep(.el-menu-item.is-active) {
-  background: var(--c-accent-soft);
-  font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--c-accent);
-}
-.aside :deep(.el-sub-menu.is-active > .el-sub-menu__title) { color: var(--c-text); font-weight: 600; }
-.aside :deep(.el-sub-menu__title), .aside :deep(.el-menu-item) { transition: background-color 0.15s, color 0.15s; }
-.menu-sep { height: 1px; background: var(--c-border); margin: 8px 16px; }
 .main-wrap { min-width: 0; }
 .header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  background: var(--c-surface);
-  border-bottom: 1px solid var(--c-border);
+  gap: 14px;
+  background: #fff;
+  border-bottom: 1px solid #e6e6e6;
   height: 56px;
 }
-.toggle { cursor: pointer; color: var(--c-text-muted); padding: 6px; box-sizing: content-box; border-radius: 4px; }
-.toggle:hover { background: var(--c-surface-alt); color: var(--c-text); }
-.header .el-breadcrumb { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.header :deep(.el-breadcrumb__item) { float: none; display: inline; }
-.header :deep(.el-breadcrumb__inner) { font-weight: 400; }
-.header :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) { color: var(--c-text); font-weight: 500; }
+.toggle { cursor: pointer; }
 .spacer { flex: 1; }
-.user { display: flex; align-items: center; gap: 8px; cursor: pointer; outline: none; padding: 4px 6px; border-radius: 6px; color: var(--c-text-muted); font-size: 13.5px; }
-.user:hover { background: var(--c-surface-alt); }
-.user :deep(.el-avatar) { background: #e5e7eb; color: var(--c-text-muted); }
-/* 黏在上方的區段導覽列不可蓋住鍵盤焦點（WCAG 2.2 Focus Not Obscured） */
-.main { padding: 24px; scroll-padding-top: 72px; }
+.user { display: flex; align-items: center; gap: 8px; cursor: pointer; outline: none; }
+.main { padding: 16px; }
 .ext-link { text-decoration: none; display: inline-flex; }
+/* 側欄：目前頁面加淺靛藍底與左側色條 */
+.aside :deep(.el-menu-item.is-active) { background: rgba(99, 102, 241, 0.18); box-shadow: inset 3px 0 0 #818cf8; }
 @media (max-width: 768px) {
   .email { display: none; }
   .main { padding: 12px 8px; }
-  .header { gap: 8px; padding: 0 12px; }
-  /* 手機只顯示目前頁名 */
-  .header :deep(.el-breadcrumb__item:not(:last-child)) { display: none; }
   .ext-text { display: none; } /* 手機只顯示圖示 */
 }
 </style>
