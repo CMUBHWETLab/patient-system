@@ -28,7 +28,6 @@
         <el-sub-menu index="meds-group">
           <template #title><el-icon><User /></el-icon><span>受試者管理</span></template>
           <el-menu-item index="/subjects"><el-icon><Collection /></el-icon><template #title>受試者名單</template></el-menu-item>
-          <el-menu-item index="/scales"><el-icon><Tickets /></el-icon><template #title>受試者量表</template></el-menu-item>
           <el-menu-item index="/patients"><el-icon><List /></el-icon><template #title>受試者用藥清單</template></el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="analysis-group">

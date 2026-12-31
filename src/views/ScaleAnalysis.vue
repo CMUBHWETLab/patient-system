@@ -9,11 +9,14 @@
           <p v-if="data" class="hero-sub">
             睡眠品質（PSQI：AD {{ pA.subjects.length }} 位、LLD {{ pL.subjects.length }} 位）、AD 精神行為症狀（NPI-Q：{{ npi.subjects.length }} 位）、LLD 憂鬱嚴重度（HAMD：{{ hd.subjects.length }} 位）
           </p>
-          <p v-else class="hero-sub">資料來自「受試者量表」。請先到受試者量表上傳量表 Excel，這裡會自動產生統計、學術圖表與圖說。</p>
+          <p v-else class="hero-sub">上傳量表 Excel（工作表名稱含 PSQI、NPI、HAMD，例如 AD-PSQI、LLD-HAMD）後，自動產生統計、學術圖表與圖說。</p>
         </div>
         <div class="hero-actions">
-          <button class="hbtn primary" @click="router.push('/scales')"><el-icon><Tickets /></el-icon>受試者量表</button>
+          <el-upload :auto-upload="false" :show-file-list="false" accept=".xlsx,.xls" :on-change="onPick">
+            <button class="hbtn primary" :disabled="parsing"><el-icon><Upload /></el-icon>{{ parsing ? '讀取中…' : '上傳 Excel' }}</button>
+          </el-upload>
           <button v-if="data" class="hbtn" :disabled="downloading" @click="downloadExcel"><el-icon><Download /></el-icon>下載分析結果</button>
+          <button v-if="data" class="hbtn" @click="removeData"><el-icon><Delete /></el-icon>刪除資料</button>
         </div>
       </div>
       <div v-if="data" class="hero-meta">
@@ -25,7 +28,7 @@
 
     <div v-if="loading" v-loading="true" class="card empty" />
     <div v-else-if="!data" class="card empty">
-      <el-empty description="還沒有量表資料。請先到「受試者量表」上傳 Excel。" />
+      <el-empty description="還沒有量表資料，請按右上角「上傳 Excel」" />
     </div>
 
     <template v-else>
@@ -362,10 +365,9 @@
 
 <script setup>
 // 受試者量表分析：PSQI（AD vs LLD）、NPI-Q（AD 前後測）、HAMD（LLD 三個時間點）→ 統計、學術圖表、圖說、下載
-// 資料來自「受試者量表」（app_settings: scale_data）
+// 在本頁上傳量表 Excel；只保存編號、時間點、距 baseline 天數與分數（app_settings: scale_data），日期、備註與原始檔案不保存
 import { computed, h, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import AcademicFigures from '@/components/report/AcademicFigures.vue'
 import BoxSwarm from '@/components/report/BoxSwarm.vue'
 import FigCaption from '@/components/report/FigCaption.vue'
@@ -386,9 +388,9 @@ import '@/styles/report.css'
 const { GROUP_COLOR, TIME_COLOR } = S
 const KEY = 'scale_data'
 const SECTIONS = [['sc-psqi', '1. PSQI：AD vs LLD'], ['sc-npi', '2. NPI-Q：AD'], ['sc-hamd', '3. HAMD：LLD']]
-const router = useRouter()
 
 const loading = ref(true)
+const parsing = ref(false)
 const downloading = ref(false)
 const data = ref(null)
 const pBoxRef = ref()
@@ -416,6 +418,36 @@ async function load() {
   }
 }
 onMounted(load)
+
+async function onPick(f) {
+  parsing.value = true
+  try {
+    const XLSX = await import('xlsx')
+    const parsed = S.parseScaleWorkbook(XLSX, XLSX.read(await f.raw.arrayBuffer()))
+    if (data.value) {
+      await ElMessageBox.confirm('上傳後會取代目前的量表資料，確定嗎？', '取代資料', { type: 'warning', confirmButtonText: '取代', cancelButtonText: '取消' })
+    }
+    const next = { fileName: f.name, uploadedAt: new Date().toISOString(), ...parsed }
+    await api.setSetting(KEY, JSON.stringify(next))
+    data.value = next
+    ElMessage.success(`已讀取 ${parsed.sheets.length} 個量表工作表：${parsed.sheets.map((s) => `${s.name}（${s.rows.length} 筆）`).join('、')}`)
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || String(e))
+  } finally {
+    parsing.value = false
+  }
+}
+
+async function removeData() {
+  try {
+    await ElMessageBox.confirm('確定刪除量表資料嗎？（可再重新上傳）', '刪除資料', { type: 'warning', confirmButtonText: '刪除', cancelButtonText: '取消' })
+    await api.setSetting(KEY, '')
+    data.value = null
+    ElMessage.success('已刪除')
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || String(e))
+  }
+}
 const uploadedText = computed(() => {
   const d = new Date(data.value?.uploadedAt)
   return isNaN(d) ? '—' : d.toLocaleString('zh-TW', { hour12: false })
@@ -870,6 +902,8 @@ async function downloadExcel() {
       ['NPI-Q：前後測表格', cp.npiTable || ''], [`NPI-Q：${nRow.value?.label || ''} 配對斜線圖`, cp.npiSlope || ''], ['NPI-Q：症狀盛行率', cp.npiPrev || ''], ['NPI-Q：效果量森林圖', cp.npiForest || ''],
       ['HAMD：三個時間點表格', cp.hamdTable || ''], [`HAMD：${hRow.value?.label || ''} 軌跡圖`, cp.hamdTraj || ''], ['HAMD：嚴重度分級', cp.hamdLevels || ''], [`HAMD：效果量森林圖（${hfCur.value.label}）`, cp.hamdForest || '']
     ], [34, 120])
+    const clean = S.buildScaleWorkbook(XLSX, data.value)
+    clean.SheetNames.forEach((n) => XLSX.utils.book_append_sheet(wb, clean.Sheets[n], `資料_${n}`.slice(0, 31)))
     if (mismatch.value.length) add('資料檢查', [['工作表', '編號', '時間點', '項目', 'Excel 總分', '分項加總'], ...mismatch.value.map((m) => [m.sheet, m.id, m.time, m.what, m.excel, m.calc])])
     const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
     const d = new Date()
@@ -972,4 +1006,5 @@ function scrollTo(id) {
 .rpt .mini-table { margin-top: 10px; width: 100%; }
 .rpt .mini-table th, .rpt .mini-table td { padding: 4px 8px; white-space: nowrap; }
 .rpt .mini-table tr.sig td { color: #166534; font-weight: 600; }
+.rpt :deep(.hero-actions .el-upload) { display: inline-flex; }
 </style>

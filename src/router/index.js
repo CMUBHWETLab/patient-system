@@ -19,7 +19,6 @@ const router = createRouter({
         { path: 'temp-files', name: 'temp-files', component: () => import('@/views/TempFiles.vue'), meta: { title: '資料暫存區' } },
         { path: 'subjects', name: 'subjects', component: () => import('@/views/Subjects.vue'), meta: { title: '受試者名單' } },
         { path: 'subject-analysis', name: 'subject-analysis', component: () => import('@/views/SubjectAnalysis.vue'), meta: { title: '受試者指標分析' } },
-        { path: 'scales', name: 'scales', component: () => import('@/views/ScaleData.vue'), meta: { title: '受試者量表' } },
         { path: 'scale-analysis', name: 'scale-analysis', component: () => import('@/views/ScaleAnalysis.vue'), meta: { title: '受試者量表分析' } }
       ]
     },
