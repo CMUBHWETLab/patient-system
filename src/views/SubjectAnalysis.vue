@@ -340,6 +340,44 @@
             </div>
           </div>
 
+          <div v-if="mt.links.length" class="grid-heat">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Mantel 相關性檢定：腕動儀面向 × 血液生物標記</h3>
+                  <p class="card-sub">右上三角：生物標記之間的 Spearman ρ（n = {{ mt.n }}）；左側節點為腕動儀四大面向，連線的顏色＝Mantel p、粗細＝Mantel r，顯著連線標註 r 值</p>
+                </div>
+                <button class="png" @click="exportPng(mantelRef?.svg, '腕動儀x血液_Mantel相關性檢定圖')">PNG</button>
+              </div>
+              <div class="svg-box">
+                <MantelPlot ref="mantelRef" :labels="mt.corr.labels" :corr="mt.corr.cells" :nodes="mt.nodes" :links="mt.links" />
+              </div>
+              <FigCaption :text="captions.mantel" />
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h3 class="card-title">Mantel 檢定結果（p &lt; .05）</h3>
+                <TableDl :busy="dlBusy" @word="dlTable('mantel', 'word')" @excel="dlTable('mantel', 'excel')" />
+              </div>
+              <p class="card-sub">每個面向的指標先標準化後算受試者間歐氏距離；生物標記先取 log10；999 次置換；q 為 {{ mt.links.filter((l) => l.p != null).length }} 組檢定的 BH-FDR 校正。Excel 會列出全部組合。</p>
+              <div class="table-wrap corr-list">
+                <table>
+                  <thead><tr><th>腕動儀面向 × 生物標記</th><th class="num">n</th><th class="num">Mantel r</th><th class="num">p</th><th class="num">q</th></tr></thead>
+                  <tbody>
+                    <tr v-for="l in mtSig" :key="l.node + l.target">
+                      <td>{{ l.nodeLabel }} × {{ mt.corr.labels[l.target] }}</td>
+                      <td class="num">{{ l.n }}</td>
+                      <td class="num">{{ l.r.toFixed(3) }}</td>
+                      <td class="num">{{ pq(l.p) }}</td>
+                      <td class="num">{{ pq(l.q) }}</td>
+                    </tr>
+                    <tr v-if="!mtSig.length"><td colspan="5" class="muted">沒有 p &lt; .05 的組合</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
           <div class="sub-head">
             <h3 class="card-title">腕動儀指標的分組比較</h3>
             <div class="seg-control">
@@ -386,13 +424,15 @@ import CorrHeatmap from '@/components/report/CorrHeatmap.vue'
 import CrossHeatmap from '@/components/report/CrossHeatmap.vue'
 import FigCaption from '@/components/report/FigCaption.vue'
 import MissingPanel from '@/components/report/MissingPanel.vue'
+import MantelPlot from '@/components/report/MantelPlot.vue'
+import { mantelLinks } from '@/lib/mantel'
 import AcademicFigures from '@/components/report/AcademicFigures.vue'
 import { api } from '@/api'
 import { saveBlob } from '@/lib/download'
 import { svgToPng } from '@/lib/svgPng'
 import { DOMAIN, MEANING, meaningOf, pText, rhoText } from '@/lib/watchMeaning'
 import { crossCorr, linkWatch } from '@/lib/cohortWatch'
-import { mannWhitney } from '@/lib/nonparam'
+import { bh, mannWhitney } from '@/lib/nonparam'
 import {
   APOE_GROUPS, ICOPE_DOMAINS, apoeGroup, bmInfo, compareGroups, corrMatrix, describe, digitsFor, fmtNum, isTrivialPair, readCohortExcel
 } from '@/lib/cohort'
@@ -416,6 +456,7 @@ const apoeBoxRef = ref()
 const heatRef = ref()
 const xHeatRef = ref()
 const wBoxRef = ref()
+const mantelRef = ref()
 
 const qText = (q) => pText(q).replace(/^p/, 'q')
 
@@ -617,6 +658,36 @@ const xcCells = computed(() => xc.value.cells.map((row) => row.map((c) => {
 const xcN = computed(() => wl.value.linked.filter((s) => Object.keys(s.bm || {}).length).length)
 const xcSig = computed(() => xc.value.pairs.filter((p) => p.p < 0.05).sort((a, b) => a.p - b.p))
 
+// Mantel 相關性檢定：腕動儀四大面向（各面向的指標一起算距離）× 每項血液生物標記
+const MANTEL_DOMAINS = [
+  { key: 'sleep', name: '睡眠', color: '#4f46e5' },
+  { key: 'rhythm', name: '晝夜節律', color: '#0891b2' },
+  { key: 'activity', name: '身體活動', color: '#16a34a' },
+  { key: 'light', name: '光照', color: '#d97706' }
+]
+const mt = computed(() => {
+  const subs = wl.value.linked.filter((s) => Object.keys(s.bm || {}).length)
+  const sets = MANTEL_DOMAINS.map((d) => ({ ...d, vars: wl.value.vars.filter((v) => DOMAIN[v.key] === d.key) })).filter((d) => d.vars.length)
+    .map((d) => ({ key: d.key, label: `${d.name}（${d.vars.length} 項）`, color: d.color, get: d.vars.map((v) => (x) => x.watch[v.key] ?? null) }))
+  // 生物標記偏態明顯：全部為正值時先取 log10
+  const targets = markers.value.map((m, i) => {
+    const vals = subs.map((x) => x.bm?.[m.key]).filter((v) => v != null)
+    const lg = vals.length && vals.every((v) => v > 0)
+    return { key: m.key, label: m.label, index: i, log: lg, get: (x) => { const v = x.bm?.[m.key]; return v == null ? null : lg ? Math.log10(v) : v } }
+  })
+  if (subs.length < 8 || !sets.length || !targets.length) return { n: subs.length, corr: { labels: [], cells: [] }, nodes: [], links: [], noLog: [] }
+  const raw = mantelLinks(subs, sets, targets)
+  const links = raw.map((l) => ({ node: l.set.key, nodeLabel: l.set.label, target: l.target.index, r: l.r, p: l.p, n: l.n, q: null }))
+  const tested = links.filter((l) => l.p != null)
+  bh(tested.map((l) => l.p)).forEach((q, i) => { tested[i].q = q })
+  return {
+    n: subs.length, corr: corrMatrix(markers.value, subs),
+    nodes: sets.map((d) => ({ key: d.key, label: d.label, color: d.color })),
+    links, noLog: targets.filter((t) => !t.log).map((t) => t.label)
+  }
+})
+const mtSig = computed(() => mt.value.links.filter((l) => l.p != null && l.p < 0.05).sort((a, b) => a.p - b.p || b.r - a.r))
+
 // 分組比較：把腕動儀數值放進 bm，沿用 compareGroups
 const wSubs = computed(() => wl.value.linked.map((s) => ({ ...s, bm: s.watch })))
 const wCmps = computed(() => {
@@ -706,6 +777,27 @@ function boxCaption(r, aName, bName, w = false) {
   return `${base}，${aName} 顯著${r.r > 0 ? '較高' : '較低'}（${st}）${mean ? `，即 ${aName} ${mean}` : ''}${r.q >= 0.05 ? '；FDR 校正後未達顯著，宜視為探索性結果' : ''}。`
 }
 
+// Mantel：哪些腕動儀面向的整體型態與哪些生物標記的個體差異有關
+function mantelCaption() {
+  const M = mt.value
+  const tested = M.links.filter((l) => l.p != null)
+  const sig = mtSig.value
+  const lab = (l) => M.corr.labels[l.target]
+  let t = `Mantel 檢定以 ${M.n} 位同時有腕動儀與抽血資料的受試者，比較 ${M.nodes.length} 個腕動儀面向（${M.nodes.map((n) => n.label).join('、')}）× ${M.corr.labels.length} 項生物標記共 ${tested.length} 組：` +
+    '若某面向「整體作息型態越相似的人，某項生物標記濃度也越接近」，Mantel r 就越大。'
+  if (!sig.length) t += '所有組合皆未達顯著（p ≥ .05），表示在此樣本中腕動儀各面向的整體型態與血液生物標記沒有明顯對應。'
+  else {
+    const byNode = {}
+    for (const l of sig) (byNode[l.nodeLabel] ||= []).push(l)
+    t += Object.entries(byNode).map(([nd, ls]) => `${nd.replace(/（.*/, '')}與 ${ls.map((l) => `${lab(l)}（r = ${l.r.toFixed(2)}，${pText(l.p)}）`).join('、')}`).join('；') + ' 有顯著關聯'
+    const fdr = sig.filter((l) => l.q < 0.05)
+    t += fdr.length ? `，其中 ${fdr.length} 組在 FDR 校正後仍顯著。` : '，但 FDR 校正後皆未達顯著，宜視為探索性結果。'
+  }
+  t += '右上三角熱圖為生物標記之間的 Spearman 相關，可看出哪些生物標記彼此同步變化。'
+  if (M.noLog.length) t += `（${M.noLog.join('、')} 含 0 或負值，未取 log10。）`
+  return t
+}
+
 // 腕動儀 × 血液：挑代表性的配對（同一生物標記最多 2 組、且腕動儀面向不同），寫成「越…越…，也就是…」
 function xcorrCaption() {
   const X = xc.value
@@ -790,6 +882,7 @@ const captions = computed(() => {
       (sent.length ? `。最強的幾組相關為：${sent.join('；')}。相關性不代表因果關係，需縱貫資料進一步確認。` : '，生物標記之間沒有明確的相關。')
   }
   if (wl.value.linked.length && xc.value.pairs.length) c.xcorr = xcorrCaption()
+  if (mt.value.links.length) c.mantel = mantelCaption()
   const cur = wCur.value
   if (cur) {
     const ic = cur.id === 'icope'
@@ -851,6 +944,7 @@ async function downloadExcel() {
     const hasW = wl.value.linked.length > 0
     if (hasW) {
       add('腕動儀x血液相關', xcSheet(), [14, 12, 6, 12, 10, 12, 12, 14, 12, 16])
+      if (mt.value.links.length) add('Mantel檢定', mantelSheet(), [18, 12, 6, 12, 14, 12])
       for (const c of wCmps.value) add(`腕動儀_${c.file}`.slice(0, 31), cmpSheet(c.rows, c.a, c.b, '腕動儀指標'))
     }
     add('缺失說明', [['項目', '缺失人數', '應有人數', '缺失的受試者'], ...missing.value.items.map((it) => [it.label, it.ids.length, it.of, it.ids.join('、')]),
@@ -862,6 +956,7 @@ async function downloadExcel() {
       ...(apoeCur.value ? [[`APOE ${apoeCur.value.grp} vs ε3/ε3（全部指標）`, cap.apoeCmp || ''], [`APOE：${labelOf(apoeMarker.value)}`, cap.apoeBox || '']] : []),
       ['生物標記相關矩陣', cap.corr || ''],
       ...(hasW && cap.xcorr ? [['腕動儀 × 血液生物標記相關', cap.xcorr]] : []),
+      ...(hasW && cap.mantel ? [['Mantel 相關性檢定圖', cap.mantel]] : []),
       ...(hasW && wCur.value ? [[`腕動儀：${wCur.value.title}（全部指標）`, cap.wCmp || ''], [`腕動儀：${wCur.value.title}｜${wRow.value?.label || ''}`, cap.wBox || '']] : []),
       ...(ratioCheck.value ? [['資料提醒', `Excel 中的 Aβ42/40 比值與 Aβ42 ÷ Aβ40 不一致（${ratioCheck.value.bad}/${ratioCheck.value.n} 位相差 > 5%）${ratioCheck.value.rounded ? '，且 Excel 比值只保留到小數第 3 位' : ''}，分析沿用 Excel 原本的比值。`]] : [])
     ], [34, 120])
@@ -943,6 +1038,15 @@ function tableSpec(kind) {
       aoa: [['指標 A', '指標 B', 'n', 'Spearman ρ', 'p', 'q（BH-FDR）'], ...sigPairs.value.map((p) => [p.a.label, p.b.label, p.n, r4(p.rho), r3p(p.p), r3p(p.q)])]
     }
   }
+  if (kind === 'mantel') {
+    return {
+      title: '腕動儀面向 × 血液生物標記：Mantel 檢定（p < .05）', file: '腕動儀x血液_Mantel檢定', caption: cap.mantel,
+      note: '各面向指標標準化後的受試者間歐氏距離 vs 生物標記（log10）的距離；Mantel r 為兩距離矩陣的 Pearson 相關，999 次置換（單尾）；q 為 Benjamini–Hochberg FDR 校正',
+      headers: ['腕動儀面向', '生物標記', 'n', 'Mantel r', 'p', 'q'], numFrom: 2,
+      rows: mtSig.value.map((l) => [l.nodeLabel, mt.value.corr.labels[l.target], String(l.n), l.r.toFixed(3), pq(l.p), pq(l.q)]),
+      aoa: mantelSheet()
+    }
+  }
   if (kind === 'xcorr') {
     const age = xc.value.hasAge
     return {
@@ -965,6 +1069,11 @@ function tableSpec(kind) {
 }
 
 // 腕動儀 × 血液：全部配對（Excel）
+function mantelSheet() {
+  return [['腕動儀面向', '生物標記', 'n', 'Mantel r', 'p（999 次置換）', 'q（BH-FDR）'],
+    ...[...mt.value.links].sort((a, b) => (a.p ?? 2) - (b.p ?? 2)).map((l) => [l.nodeLabel, mt.value.corr.labels[l.target], l.n, l.r == null ? '' : r4(l.r), r3p(l.p), r3p(l.q)])]
+}
+
 function xcSheet() {
   const age = xc.value.hasAge
   return [
@@ -1050,6 +1159,7 @@ CompareTable.emits = ['pick']
 .rpt :deep(.cmp-table tr.sig td) { color: #166534; font-weight: 600; }
 .rpt :deep(.cmp-table tr.picked td) { background: #eef2ff; }
 .rpt :deep(.hero-actions .el-upload) { display: inline-flex; }
+.rpt .grid-xc + .grid-xc { margin-top: 0; }
 .rpt .grid-xc { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 @media (max-width: 1200px) { .rpt .grid-xc { grid-template-columns: 1fr; } }
 .rpt .grid-xc .corr-list td, .rpt .grid-xc .corr-list th { white-space: nowrap; }

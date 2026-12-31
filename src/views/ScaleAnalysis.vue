@@ -360,6 +360,32 @@
           <AcademicFigures :vars="FIG_HAMD" :subjects="hFigSubjects" :groupings="GROUPING_HAMD" :meaning="meaningOf" paired file-prefix="受試者量表分析_HAMD" />
         </template>
       </section>
+
+      <!-- ================= 4. 個別軌跡 ================= -->
+      <section v-if="spOpts.length" id="sc-spag" class="section">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title"><span class="section-num">4</span>個別軌跡（Spaghetti plot）</h2>
+            <p class="section-desc">每條線是一位受試者，x 軸為實際距 baseline 天數（看得出回診時間的差異）；依第一次 → 最後一次的變化上色，粗黑線為各時間點中位數</p>
+          </div>
+          <div class="seg-control">
+            <button v-for="o in spOpts" :key="o.id" class="seg-btn" :class="{ active: spSel === o.id }" @click="spSel = o.id">{{ o.title }}</button>
+          </div>
+        </div>
+        <div v-if="spCur" class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">{{ spCur.title }}：{{ spCur.v.label }} 個別軌跡</h3>
+              <p class="card-sub">n = {{ spCur.subjects.length }}（至少兩次評估 {{ spCur.stat.multi }} 位）；虛線為各時間點的中位天數</p>
+            </div>
+            <button class="png" @click="exportPng(spRef?.svg, `個別軌跡_${spCur.file}`)">PNG</button>
+          </div>
+          <div class="svg-box">
+            <SpaghettiPlot ref="spRef" :subjects="spCur.subjects" :refs="spCur.refs" :label="spCur.v.label" unit="分" :digits="1" />
+          </div>
+          <FigCaption :text="cap.spag" />
+        </div>
+      </section>
     </template>
   </div>
 </template>
@@ -375,6 +401,7 @@ import FigCaption from '@/components/report/FigCaption.vue'
 import MissingPanel from '@/components/report/MissingPanel.vue'
 import ForestPlot from '@/components/report/ForestPlot.vue'
 import PairedSlope from '@/components/report/PairedSlope.vue'
+import SpaghettiPlot from '@/components/report/SpaghettiPlot.vue'
 import PrevalenceBars from '@/components/report/PrevalenceBars.vue'
 import StackedBar100 from '@/components/report/StackedBar100.vue'
 import TrajectoryChart from '@/components/report/TrajectoryChart.vue'
@@ -389,7 +416,7 @@ import '@/styles/report.css'
 
 const { GROUP_COLOR, TIME_COLOR } = S
 const KEY = 'scale_data'
-const SECTIONS = [['sc-psqi', '1. PSQI：AD vs LLD'], ['sc-npi', '2. NPI-Q：AD'], ['sc-hamd', '3. HAMD：LLD']]
+const SECTIONS = [['sc-psqi', '1. PSQI：AD vs LLD'], ['sc-npi', '2. NPI-Q：AD'], ['sc-hamd', '3. HAMD：LLD'], ['sc-spag', '4. 個別軌跡']]
 
 const loading = ref(true)
 const parsing = ref(false)
@@ -404,6 +431,7 @@ const nSlopeRef = ref()
 const nPrevRef = ref()
 const nForestRef = ref()
 const hTrajRef = ref()
+const spRef = ref()
 const hLvRef = ref()
 const hForestRef = ref()
 
@@ -464,6 +492,35 @@ const npi = computed(() => (sheetOf('AD', 'npiq') ? S.seriesOf(sheetOf('AD', 'np
 const hd = computed(() => (sheetOf('LLD', 'hamd') ? S.seriesOf(sheetOf('LLD', 'hamd'), S.HAMD_TOTAL.get) : EMPTY))
 
 const medOf = (a) => S.describe(a).median
+
+// ---------- 個別軌跡（Spaghetti plot） ----------
+const spSel = ref('psqiAD')
+const spOpts = computed(() => [
+  { id: 'psqiAD', title: 'AD・PSQI', group: 'AD', file: 'AD_PSQI', ser: pA.value, v: S.PSQI_TOTAL, times: ['baseline', 'T1-E'] },
+  { id: 'psqiLLD', title: 'LLD・PSQI', group: 'LLD', file: 'LLD_PSQI', ser: pL.value, v: S.PSQI_TOTAL, times: S.TIMES },
+  { id: 'npi', title: 'AD・NPI-Q', group: 'AD', file: 'AD_NPIQ', ser: npi.value, v: S.NPI_SEV, times: ['baseline', 'T1-E'] },
+  { id: 'hamd', title: 'LLD・HAMD', group: 'LLD', file: 'LLD_HAMD', ser: hd.value, v: S.HAMD_TOTAL, times: S.TIMES }
+].filter((o) => o.ser.subjects.length))
+const spCur = computed(() => {
+  const o = spOpts.value.find((x) => x.id === spSel.value) || spOpts.value[0]
+  if (!o) return null
+  // 各時間點的中位天數（個別缺天數時用來補位）
+  const medDay = Object.fromEntries(o.times.map((t) => [t, t === 'baseline' ? 0 : Math.round(medOf(o.ser.subjects.map((x) => x.day?.[t]).filter((d) => d != null)) ?? 0)]))
+  const subjects = o.ser.subjects.map((x) => ({
+    id: x.id,
+    pts: o.times.filter((t) => x.t[t] && o.v.get(x.t[t]) != null).map((t) => ({ time: T_NAME[t], day: x.day?.[t] ?? medDay[t], v: o.v.get(x.t[t]) }))
+  })).filter((x) => x.pts.length)
+  const refs = o.times.map((t) => ({ label: T_NAME[t], day: medDay[t], median: medOf(subjects.flatMap((x) => x.pts.filter((p) => p.time === T_NAME[t]).map((p) => p.v))) ?? null }))
+  const multi = subjects.filter((x) => x.pts.length > 1)
+  const ch = multi.map((x) => ({ id: x.id, d: x.pts[x.pts.length - 1].v - x.pts[0].v, last: x.pts[x.pts.length - 1].time }))
+  const stat = {
+    multi: multi.length, better: ch.filter((c) => c.d < 0).length, worse: ch.filter((c) => c.d > 0).length, same: ch.filter((c) => c.d === 0).length,
+    dMed: ch.length ? medOf(ch.map((c) => c.d)) : null,
+    worst: [...ch].sort((a, b) => b.d - a.d).filter((c) => c.d > 0).slice(0, 3),
+    gap: o.times.filter((t) => t !== 'baseline').map((t) => { const ds = o.ser.subjects.map((x) => x.day?.[t]).filter((d) => d != null); return ds.length ? { t: T_NAME[t], min: Math.min(...ds), max: Math.max(...ds) } : null }).filter(Boolean)
+  }
+  return { ...o, subjects, refs, stat }
+})
 const day = (ser, t) => {
   const m = medOf(ser.subjects.map((s) => s.day[t]))
   return m == null ? '—' : Math.round(m)
@@ -854,6 +911,18 @@ const cap = computed(() => {
       (r4.N ? `；T1-4W 緩解 ${r4.rem}/${r4.N} 位、反應 ${r4.resp}/${r4.N} 位。` : '。') + `切點原用於 HAMD-17，此處為 ${hamdN.value} 題總分，僅供參考。`
     c.hamdForest = forestCaption(hForest.value, hfCur.value.to, 'Baseline', true)
   }
+  const sp = spCur.value
+  if (sp) {
+    const st = sp.stat
+    const f1 = (v) => (v == null ? '—' : Number(v.toFixed(1)).toString())
+    const meds = sp.refs.filter((r) => r.median != null)
+    c.spag = `${sp.group} 共 ${sp.subjects.length} 位受試者的 ${sp.v.label}個別軌跡，其中 ${st.multi} 位有兩次以上評估。` +
+      (meds.length ? `中位數依序為 ${meds.map((r) => `${r.label} ${f1(r.median)} 分（中位第 ${r.day} 天）`).join(' → ')}。` : '') +
+      (st.multi ? `以第一次與最後一次相比：改善（分數下降）${st.better} 位（${pct(st.better, st.multi).toFixed(1)}%）、不變 ${st.same} 位、惡化（分數上升）${st.worse} 位（${pct(st.worse, st.multi).toFixed(1)}%），變化量中位數 ${st.dMed > 0 ? '+' : ''}${f1(st.dMed)} 分。` : '') +
+      (st.worst.length ? `分數上升最多的是 ${st.worst.map((w) => `${w.id}（+${f1(w.d)}）`).join('、')}，建議個別追蹤。` : '') +
+      (st.gap.length ? `實際回診時間：${st.gap.map((g) => `${g.t} 為第 ${g.min}–${g.max} 天`).join('、')}。` : '') +
+      '本圖呈現個別差異，組內是否有顯著變化請見前面的配對檢定。'
+  }
   return c
 })
 
@@ -923,7 +992,8 @@ async function downloadExcel() {
       ['PSQI：AD vs LLD 表格', cp.psqiTable || ''], [`PSQI：${pVar.value.label} 盒鬚圖`, cp.psqiBox || ''], ['PSQI：睡眠品質不良比例', cp.psqiPoor || ''],
       ['PSQI：效果量森林圖', cp.psqiForest || ''], [`PSQI：${pVar.value.label} 隨時間變化`, cp.psqiTraj || ''], [`PSQI：組內前後變化（${pwCur.value?.label}）`, cp.psqiSlope || ''],
       ['NPI-Q：前後測表格', cp.npiTable || ''], [`NPI-Q：${nRow.value?.label || ''} 配對斜線圖`, cp.npiSlope || ''], ['NPI-Q：症狀盛行率', cp.npiPrev || ''], ['NPI-Q：效果量森林圖', cp.npiForest || ''],
-      ['HAMD：三個時間點表格', cp.hamdTable || ''], [`HAMD：${hRow.value?.label || ''} 軌跡圖`, cp.hamdTraj || ''], ['HAMD：嚴重度分級', cp.hamdLevels || ''], [`HAMD：效果量森林圖（${hfCur.value.label}）`, cp.hamdForest || '']
+      ['HAMD：三個時間點表格', cp.hamdTable || ''], [`HAMD：${hRow.value?.label || ''} 軌跡圖`, cp.hamdTraj || ''], ['HAMD：嚴重度分級', cp.hamdLevels || ''], [`HAMD：效果量森林圖（${hfCur.value.label}）`, cp.hamdForest || ''],
+      ...(spCur.value ? [[`個別軌跡（Spaghetti plot）：${spCur.value.title}`, cp.spag || '']] : [])
     ], [34, 120])
     const clean = S.buildScaleWorkbook(XLSX, data.value)
     clean.SheetNames.forEach((n) => XLSX.utils.book_append_sheet(wb, clean.Sheets[n], `資料_${n}`.slice(0, 31)))
